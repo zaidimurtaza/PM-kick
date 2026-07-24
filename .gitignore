@@ -1,0 +1,13 @@
+# local uploads (dev fallback storage)
+uploads/
+
+# env files contain real secrets — never commit
+.env
+.env.*
+!.env.example
+
+# build output
+.next/
+out/
+node_modules/
+*.tsbuildinfo

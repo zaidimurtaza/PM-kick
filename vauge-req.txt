@@ -1,0 +1,142 @@
+# Build prompt: end to end project management platform
+
+Paste this whole document into your coding agent (Claude Code or similar) as the build spec. Build it in one pass, end to end, all pages wired to real (mock) data, not static mockups.
+
+**Execution rule: build this completely in a single continuous session. Do not stop to ask for confirmation between pages or features, do not deliver a partial app and wait for a follow-up prompt. Work through the full build order below start to finish. Once every page exists, run the self-verification checklist at the very end of this document yourself, fix anything that fails, and only then report the app as done.**
+
+## What this is
+
+A project management platform that a product manager, their engineering team, GTM/marketing, and company leadership all use as their single primary tool, instead of stitching together Jira, a roadmap tool, a spreadsheet, and Slack threads. Two entry points into the same data: a conversational agent for fast questions and actions, and full visual pages for everything that deserves a real screen. Multi-tenant from day one, in-memory mock storage for now, but modeled so swapping in Postgres later is a storage-layer change only, not a rewrite.
+
+Design principle: minimal but complete. Every page below is required. Nothing extra. If a feature is not listed, do not build it, no matter how easy it seems.
+
+## Tech stack
+
+- Next.js 14+, App Router, TypeScript throughout
+- Tailwind CSS for styling
+- Next.js Route Handlers (`app/api/**/route.ts`) as the backend, no separate server
+- In-memory mock storage: a single server-side module (`lib/store.ts`) holding all data in module-scope arrays/maps, seeded on boot. Treat it like a fake database with the same shape a real Postgres schema would have, so every query goes through a repository-style function (`getIssues()`, `createIssue()`, etc.) rather than reaching into arrays directly from route handlers. This is what makes the later swap to real Postgres painless.
+- Seed generous mock data: not 5 rows per table, seed 150 to 400 records per major entity (projects, stories, issues, sprints) with realistic variety in status, owner, dates, and priority. Every list-based page must be built and tested against this volume, not against 3 sample rows. Static-looking pages with 3 hardcoded cards are a failure condition.
+- Client-side data fetching via `fetch` to the route handlers, with loading and empty states everywhere. No page should assume data is always present.
+- Design language: modern, clean, flat surfaces, no gradients or drop shadows, generous whitespace, sentence case everywhere, one accent color used sparingly, everything else neutral gray. Rounded corners (8-12px), hairline borders, not heavy card borders. This should look like a 2026 SaaS product, not a Bootstrap admin template.
+
+## Multi-tenancy model (mock version)
+
+Every record carries a `tenantId`. A single logged-in-as-user selector (top-right of the shell) lets you switch between 2-3 seeded users across 2 seeded tenants to test isolation and roles without building real auth. Middleware-equivalent function `getCurrentUser()` reads this from a cookie or query param and every repository function filters by `tenantId` automatically, never leave it to page-level code to remember.
+
+## Roles and permissions
+
+Four roles, seeded across users: `pm`, `engineer`, `gtm`, `admin`.
+
+| Page/action | pm | engineer | gtm | admin |
+|---|---|---|---|---|
+| Portfolio | full | full | read-only, no budget | full |
+| Projects (edit) | yes | no | no | yes |
+| Backlog (edit) | yes | comment only | no | yes |
+| Sprint board | full | full, own items highlighted | no access | full |
+| Issues | full | full | can file GTM-type issues only | full |
+| Resourcing | full | own row only | no access | full |
+| Financials | full | no access | no access | full |
+| Reports | full | own team only | no access | full |
+| Team | full | own row only | no access | full |
+| Agent | all actions in scope | own tasks + backlog pull | roadmap/issue questions only | all actions |
+| Settings | no access | no access | no access | full |
+
+Enforce this in the route handlers (server-side), not just by hiding UI. A blocked request should return 403, and the page should show a clear "not available for your role" state rather than a broken screen.
+
+## Data model (mock store shape)
+
+```ts
+Tenant { id, name, plan }
+User { id, tenantId, name, email, role, team }
+Project { id, tenantId, name, status, healthColor, ownerId, startDate, targetDate, budgetTotal, budgetSpent }
+Epic { id, tenantId, projectId, title, lane } // lane: now | next | later
+Story { id, tenantId, epicId, title, points, priority, status, ownerId, externalTicketId }
+Sprint { id, tenantId, team, startDate, endDate }
+SprintItem { id, sprintId, storyId, status }
+Issue { id, tenantId, type, title, severity, status, reporterId, ownerId, linkedProjectId, linkedStoryId, createdAt } // type: bug | request | complaint | blocker
+Comment { id, tenantId, objectType, objectId, authorId, body, createdAt }
+Capacity { id, tenantId, userId, sprintId, hoursAvailable, hoursAssigned }
+TimeEntry { id, tenantId, userId, projectId, hours, date, billable }
+Integration { id, tenantId, provider, webhookUrl, syncStatus }
+```
+
+## Pages, exactly ten, described precisely
+
+### 1. Agent (`/`) — real AI, not a stub
+Landing page for everyone. A chat interface, message list on top, input pinned to bottom. User types a natural-language question or command ("what's blocking the Q3 launch", "assign PMT-142 to Kaushik", "show me who's over capacity").
+
+This must be a real LLM call, not keyword matching. Route it through `/api/agent`:
+1. Pull the current user's role, tenant, and a compact snapshot of relevant mock data (recent issues, sprint status, capacity, whatever's in scope for that role) and pass it as context to an LLM call (Anthropic, OpenAI, or Groq API, whichever key is available via env var — read `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GROQ_API_KEY`, use whichever is set, fail gracefully with a clear "no AI key configured" message in the chat if none are).
+2. Prompt the model to respond with structured JSON: either `{type: "answer", text}`, `{type: "data", text, records: [...]}` for an inline data card, or `{type: "action", text, action: {...}}` for something like reassigning a story. Parse this server-side and execute the action against the mock store before replying (e.g. actually updating `ownerId` on the story, not just claiming to).
+3. Enforce role scope in the system prompt AND in code before executing any action or returning any data — the model should never see data outside the user's role/tenant scope in its context in the first place, not just be told not to share it.
+4. Show 4-5 suggested prompt chips above the input for first-time users, tuned to that user's role.
+5. If no API key is configured, the agent should still be usable in a degraded mode: fall back to the pattern-matching version covering 8-10 example intents, and show a small banner explaining AI answers are limited until a key is added.
+
+### 2. Portfolio (`/portfolio`)
+Grid of project cards, one per active project. Each card: name, health badge (on track / at risk / blocked, color coded), owner avatar, target date, a thin progress bar. Clicking a card opens a detail drawer (slide-in panel, not a new page) showing dependencies on other projects as a simple list ("blocked by: Platform Migration"). Support filtering by health status and by owner. This page must scale to 50+ projects with pagination or virtualized scroll, not a flat unpaginated grid.
+
+### 3. Projects (`/projects`)
+Three sub-views reachable via tabs at the top of the page, not separate sidebar entries: List, Timeline, Backlog.
+- List: sortable table, columns for name, status, owner, epics count, target date. Paginated, 25 rows per page.
+- Timeline: a simple horizontal Gantt-style view, one row per project, bar spans start to target date, with a visual connector line for declared dependencies. Build this as a custom SVG/HTML timeline, not a heavy charting library.
+- Backlog: ordered list of stories across the selected project, priority number, points, owner, status badge, comment count. Infinite scroll, not pagination, since backlogs get triaged top to bottom.
+
+### 4. Sprint board (`/sprints`)
+Kanban board, three columns: To do, In progress, Done. Cards show story title, points, owner avatar, and a red blocker flag icon if linked to an open Issue. Drag and drop between columns updates status via the API immediately (optimistic UI, roll back on error). A sprint selector at the top switches between current and past sprints, seed at least 6 past sprints so velocity has real history later.
+
+### 5. Issues (`/issues`)
+List view, filterable by type (bug, request, complaint, blocker), severity, and status. Each row expandable inline to show the comment thread without navigating away. A prominent "new issue" button opens a form whose fields change based on selected type: bug shows severity and steps to reproduce, complaint shows customer name, request shows category, blocker shows a linked project/story picker. This page is the busiest in the app, build it for 300+ seeded issues with fast client-side filtering plus server-side pagination as a fallback.
+
+### 6. Resourcing (`/resourcing`)
+Grid: rows are team members, columns are current sprint plus next two weeks. Each cell shows hours assigned versus hours available, color coded (green under capacity, amber near capacity, red over-allocated). Clicking a cell opens a small popover listing exactly what's assigned to that person that period. Data driven entirely from `Capacity` and `SprintItem`, computed server-side, not hardcoded.
+
+### 7. Financials (`/financials`)
+Per-project budget vs actual, shown as a horizontal bar comparison per project, plus a simple table below with columns: project, budget, spent, remaining, percent used. A second section: time entries log, filterable by project and billable/non-billable, paginated. No invoicing, no export, just visibility.
+
+### 8. Reports (`/reports`)
+Four charts on one page, no sub-navigation: sprint velocity (line, last 8 sprints), burndown (current sprint), cumulative flow diagram (stacked area by status over the last 30 days), cycle time (bar, by story type). Use a lightweight charting approach (Recharts or a hand-rolled SVG chart) rather than a heavy dashboard framework. Add one cross-project health summary strip at the top: a row of small stat cards (on track count, at risk count, blocked count).
+
+### 9. Team (`/team`)
+Simple roster: card per person, name, role, team, current sprint load (from Resourcing data), and a link to their assigned issues/stories. This is the lightest page in the app, keep it that way.
+
+### 10. Settings (`/settings`)
+Admin only. Three sections on one page (not sub-pages): tenant info and plan, user list with role editor (dropdown per user), and integration connections list (Jira/Linear/GitHub, shown as connected/not connected with a mock "connect" button that just flips a status flag in the store).
+
+## Shell and navigation
+
+Left sidebar (see structure already agreed): Agent, Portfolio, Projects, Sprint board, Issues, Resourcing, Financials, Reports, Team, then a divider, then Settings. Top bar: current tenant name, current user/role switcher (for testing), search box that queries across projects/stories/issues by title.
+
+## What to explicitly not build
+
+No custom workflow builder, no OKR editor, no Gantt drag-to-reschedule (display only for now), no invoicing or billing, no notification center (skip it entirely), no file uploads, no real authentication (the role switcher stands in for it).
+
+## Build order for one pass
+
+1. Scaffold Next.js app, Tailwind, base shell with sidebar and top bar
+2. Build `lib/store.ts` with full seed data generators for every entity at the volumes specified above
+3. Build all route handlers under `app/api/`, one folder per entity, with role-based filtering baked in
+4. Build the ten pages in the order listed, wiring each to its route handlers as you go, no placeholder data left behind
+5. Wire the Agent page last, since it depends on all other data existing
+
+## Acceptance bar
+
+Every page loads real data from the mock store, not hardcoded JSX arrays. Every list-heavy page (Issues, Backlog, Projects list) handles 100+ rows without breaking layout or performance. Switching the role/user selector visibly changes what's accessible on every page. The whole thing should feel like a real internal tool a PM opens every morning, not a demo with three sample rows.
+
+## Self-verification checklist (run this yourself before reporting done)
+
+Go through every item below. Fix anything that fails, then re-check it. Do not report the build complete until every line passes.
+
+- [ ] App boots with no console errors, `npm run dev` runs clean
+- [ ] All 10 pages exist and are reachable from the sidebar, no 404s
+- [ ] Each page fetches from its route handler on load, no hardcoded arrays left in any `.tsx` file
+- [ ] Seed data volumes match spec (150-400+ per major entity, 300+ issues, 6+ past sprints)
+- [ ] Switching the role/user selector changes visible data and blocks restricted pages/actions on every one of the 10 pages, not just some
+- [ ] Server-side 403 actually returns when a blocked role calls a restricted route handler directly (test by calling the API, not just clicking the UI)
+- [ ] Issues, Backlog, and Projects list stay responsive and correctly paginated/scrollable at full seed volume
+- [ ] Sprint board drag and drop persists the status change (refresh the page, it should stick)
+- [ ] Agent page: with a key configured, a real model call happens and an action request (e.g. reassign a story) actually changes the underlying mock data; without a key, the fallback mode works and says so clearly
+- [ ] Reports page renders all 4 charts with real computed values from seeded sprint/issue data, not placeholder numbers
+- [ ] Financials, Resourcing, and Team pages compute their numbers from the underlying data (Capacity, TimeEntry, SprintItem), nothing is a static display value
+- [ ] No page is visually broken in an empty state (e.g. a tenant/user with zero assigned issues should show a clean empty state, not a crash)
+- [ ] Design matches spec: no gradients or drop shadows, flat surfaces, consistent spacing, sentence case labels throughout
