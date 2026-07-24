@@ -26,6 +26,13 @@ const GLOBAL_LINKS = [
   { href: "/reports", label: "Reports", icon: BarChart3, key: "reports" },
 ] as const;
 
+const SIDEBAR_LINK =
+  "flex items-center gap-2 rounded-md px-2 py-1 text-[13px] transition-colors hover:bg-[hsl(var(--sidebar-hover))]";
+const SIDEBAR_LINK_ACTIVE =
+  "bg-[hsl(var(--sidebar-active-bg))] font-medium text-[hsl(var(--sidebar-active-text))] shadow-sm";
+const SIDEBAR_LINK_IDLE =
+  "text-[hsl(var(--sidebar-muted))] hover:text-[hsl(var(--sidebar-fg))]";
+
 const TEAM_ICONS: Record<string, typeof Layers> = {
   projects: FolderKanban,
   epics: Layers,
@@ -62,7 +69,7 @@ export function Sidebar() {
   const isAdmin = user?.role === "admin" || user?.role === "pm";
 
   return (
-    <aside className="flex h-full w-[220px] shrink-0 flex-col border-r border-border/60 bg-[hsl(var(--sidebar-bg))]">
+    <aside className="flex h-full w-[220px] shrink-0 flex-col bg-[hsl(var(--sidebar-bg))] text-[hsl(var(--sidebar-fg))]">
       <div className="flex h-11 items-center px-3">
         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground">
           P
@@ -77,10 +84,10 @@ export function Sidebar() {
               <Link
                 href={link.href}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1 text-[13px] transition-colors",
+                  SIDEBAR_LINK,
                   (link.href === "/" ? pathname === "/" : pathname.startsWith(link.href))
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? SIDEBAR_LINK_ACTIVE
+                    : SIDEBAR_LINK_IDLE,
                 )}
               >
                 <link.icon size={15} className="shrink-0 opacity-70" />
@@ -90,7 +97,7 @@ export function Sidebar() {
           ))}
         </ul>
 
-        <p className="mb-1 mt-4 px-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">
+        <p className="mb-1 mt-4 px-2 text-[10px] font-medium uppercase tracking-wider text-[hsl(var(--sidebar-section))]">
           Teams
         </p>
         <ul className="space-y-0.5">
@@ -103,15 +110,15 @@ export function Sidebar() {
                   type="button"
                   onClick={() => setExpanded(e => ({ ...e, [team.slug]: !open }))}
                   className={cn(
-                    "flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-[13px] transition-colors",
-                    teamActive ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                    "flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-[13px] transition-colors hover:bg-[hsl(var(--sidebar-hover))]",
+                    teamActive ? SIDEBAR_LINK_ACTIVE : SIDEBAR_LINK_IDLE,
                   )}
                 >
                   <ChevronRight size={14} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
                   <span className="truncate">{team.name}</span>
                 </button>
                 {open && (
-                  <ul className="mt-0.5 space-y-0.5 border-l border-border/50 ml-3 pl-1">
+                  <ul className="mt-0.5 space-y-0.5 border-l border-[hsl(var(--sidebar-border))] ml-3 pl-1">
                     {TEAM_NAV_ITEMS.filter(item => user && canSeeNav(user.role as Role, item.navKey)).map(item => {
                       const href = `${teamBasePath(team.slug)}/${item.path}`;
                       const Icon = TEAM_ICONS[item.path];
@@ -122,10 +129,8 @@ export function Sidebar() {
                           <Link
                             href={href}
                             className={cn(
-                              "flex items-center gap-2 rounded-md py-1 pl-4 pr-2 text-[12px] transition-colors",
-                              active
-                                ? "font-medium text-foreground"
-                                : "text-muted-foreground hover:text-foreground",
+                              "flex items-center gap-2 rounded-md py-1 pl-4 pr-2 text-[12px] transition-colors hover:bg-[hsl(var(--sidebar-hover))]",
+                              active ? SIDEBAR_LINK_ACTIVE : SIDEBAR_LINK_IDLE,
                             )}
                           >
                             <Icon size={13} className="shrink-0 opacity-60" />
@@ -156,19 +161,19 @@ export function Sidebar() {
               const d = await res.json();
               setTeams(d.teams || []);
             }}
-            className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:text-foreground"
+            className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1 text-[12px] text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-[hsl(var(--sidebar-hover))] hover:text-[hsl(var(--sidebar-fg))]"
           >
             <Plus size={13} /> Add team
           </button>
         )}
 
-        <div className="mt-4 border-t border-border/50 pt-2">
+        <div className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-2">
           {user && canSeeNav(user.role as Role, "people") && (
             <Link
               href="/people"
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 text-[13px]",
-                pathname.startsWith("/people") ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                SIDEBAR_LINK,
+                pathname.startsWith("/people") ? SIDEBAR_LINK_ACTIVE : SIDEBAR_LINK_IDLE,
               )}
             >
               <Users size={15} className="opacity-70" /> People
@@ -178,8 +183,8 @@ export function Sidebar() {
             <Link
               href="/settings"
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 text-[13px]",
-                pathname.startsWith("/settings") ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                SIDEBAR_LINK,
+                pathname.startsWith("/settings") ? SIDEBAR_LINK_ACTIVE : SIDEBAR_LINK_IDLE,
               )}
             >
               <Settings size={15} className="opacity-70" /> Settings
@@ -189,11 +194,11 @@ export function Sidebar() {
       </nav>
 
       {user && (
-        <div className="border-t border-border/50 px-3 py-2">
+        <div className="bg-[hsl(var(--sidebar-footer-bg))] px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-[12px] font-medium">{user.name}</p>
-              <p className="truncate text-[10px] text-muted-foreground capitalize">{user.role}</p>
+              <p className="truncate text-[12px] font-medium text-[hsl(var(--sidebar-fg))]">{user.name}</p>
+              <p className="truncate text-[10px] capitalize text-[hsl(var(--sidebar-muted))]">{user.role}</p>
             </div>
             <ThemeSelector />
           </div>

@@ -11,54 +11,52 @@
   --card-foreground: 240 25% 10%;
   --popover: 0 0% 100%;
   --popover-foreground: 240 25% 10%;
-  --primary: 262 83% 58%;
+  --primary: 221 83% 53%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 20% 94%;
-  --secondary-foreground: 240 25% 15%;
-  --muted: 240 18% 94%;
-  --muted-foreground: 240 8% 42%;
-  --accent: 262 83% 58%;
+  --secondary: 220 14% 94%;
+  --secondary-foreground: 220 20% 16%;
+  --muted: 220 14% 94%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 221 83% 53%;
   --accent-foreground: 0 0% 100%;
-  --accent-cyan: 192 91% 42%;
-  --accent-violet: 262 83% 58%;
+  --accent-cyan: 199 89% 48%;
+  --accent-violet: 221 83% 53%;
   --accent-fuchsia: 292 84% 58%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --border: 240 14% 88%;
-  --input: 240 14% 88%;
-  --ring: 262 83% 58%;
+  --border: 220 13% 88%;
+  --input: 220 13% 88%;
+  --ring: 221 83% 53%;
   --radius: 0.75rem;
-  --sidebar-bg: 240 25% 96% / 0.55;
-  --sidebar-footer-bg: 240 22% 93% / 0.65;
-  --sidebar-fg: 240 25% 12%;
-  --sidebar-muted: 240 8% 46%;
-  --sidebar-section: 262 40% 52%;
-  --sidebar-border: 262 30% 88% / 0.5;
-  --sidebar-border-strong: 262 25% 82%;
-  --sidebar-hover: 262 40% 94% / 0.6;
-  --sidebar-active-bg: 0 0% 100% / 0.85;
-  --sidebar-active-fg: 262 70% 35%;
-  --sidebar-active-subtle: 262 80% 96%;
-  --sidebar-active-text: 262 83% 48%;
-  --sidebar-accent-bar: linear-gradient(180deg, #8b5cf6, #06b6d4);
-  --shell-frame-bg: 224 8% 80%;
-  --shell-bg: 240 30% 94%;
-  --shell-border: 262 20% 88% / 0.6;
+  /* Sidebar chrome — cool slate, Linear/Notion-style production neutral */
+  --sidebar-bg: 220 14% 96%;
+  --sidebar-footer-bg: 220 14% 96%;
+  --sidebar-fg: 220 20% 16%;
+  --sidebar-muted: 220 9% 46%;
+  --sidebar-section: 220 8% 52%;
+  --sidebar-border: 220 12% 90%;
+  --sidebar-border-strong: 220 11% 84%;
+  --sidebar-hover: 220 13% 92%;
+  --sidebar-active-bg: 0 0% 100%;
+  --sidebar-active-fg: 221 83% 48%;
+  --sidebar-active-subtle: 221 60% 96%;
+  --sidebar-active-text: 221 83% 48%;
+  --sidebar-accent-bar: linear-gradient(180deg, #6366f1, #3b82f6);
+  --shell-frame-bg: 220 13% 22%;
+  --shell-bg: 220 14% 96%;
+  --shell-border: 220 13% 86% / 0.8;
   --window-radius: 1rem;
   --app-curve: 1.25rem;
   --app-inset: 0.75rem;
   --shell-padding: 8px;
-  --gradient-brand: linear-gradient(135deg, #8b5cf6 0%, #6366f1 35%, #06b6d4 100%);
-  --gradient-brand-soft: linear-gradient(135deg, rgba(139, 92, 246, 0.12) 0%, rgba(6, 182, 212, 0.08) 100%);
-  --gradient-mesh: radial-gradient(ellipse 80% 60% at 10% 0%, rgba(139, 92, 246, 0.18), transparent 55%),
-    radial-gradient(ellipse 70% 50% at 90% 10%, rgba(6, 182, 212, 0.14), transparent 50%),
-    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(217, 70, 239, 0.08), transparent 55%),
-    hsl(240 30% 94%);
-  --glow-accent: 0 0 40px -8px rgba(139, 92, 246, 0.45), 0 0 24px -12px rgba(6, 182, 212, 0.35);
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -8px rgba(139, 92, 246, 0.08);
-  --card-shadow-hover: 0 4px 20px -4px rgba(139, 92, 246, 0.2), 0 8px 32px -8px rgba(6, 182, 212, 0.12);
-  --window-shadow: 0 4px 32px -8px rgba(88, 28, 135, 0.12), 0 0 0 1px rgba(139, 92, 246, 0.08);
-  --app-shadow: 0 8px 40px -12px rgba(88, 28, 135, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --gradient-brand: linear-gradient(135deg, #6366f1 0%, #3b82f6 50%, #0ea5e9 100%);
+  --gradient-brand-soft: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(59, 130, 246, 0.06) 100%);
+  --gradient-mesh: hsl(220 14% 96%);
+  --glow-accent: 0 0 32px -8px rgba(59, 130, 246, 0.25), 0 0 20px -12px rgba(99, 102, 241, 0.2);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -6px rgba(15, 23, 42, 0.08);
+  --card-shadow-hover: 0 4px 16px -4px rgba(59, 130, 246, 0.12), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+  --window-shadow: 0 4px 24px -6px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --app-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
 }
 
 html.dark {
@@ -69,41 +67,38 @@ html.dark {
   --card-foreground: 240 10% 94%;
   --popover: 240 20% 11%;
   --popover-foreground: 240 10% 94%;
-  --primary: 262 83% 65%;
+  --primary: 221 83% 60%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 15% 16%;
-  --secondary-foreground: 240 10% 90%;
-  --muted: 240 15% 14%;
-  --muted-foreground: 240 8% 58%;
-  --accent: 262 83% 65%;
+  --secondary: 222 14% 16%;
+  --secondary-foreground: 220 14% 92%;
+  --muted: 222 14% 14%;
+  --muted-foreground: 220 8% 58%;
+  --accent: 221 83% 60%;
   --accent-foreground: 0 0% 100%;
-  --border: 262 20% 22% / 0.8;
-  --input: 262 15% 22%;
-  --ring: 262 83% 65%;
-  --sidebar-bg: 240 22% 7% / 0.75;
-  --sidebar-footer-bg: 240 20% 5% / 0.85;
-  --sidebar-fg: 240 10% 92%;
-  --sidebar-muted: 240 8% 55%;
-  --sidebar-section: 262 50% 62%;
-  --sidebar-border: 262 25% 20% / 0.6;
-  --sidebar-border-strong: 262 20% 28%;
-  --sidebar-hover: 262 30% 16% / 0.7;
-  --sidebar-active-bg: 262 35% 18% / 0.85;
-  --sidebar-active-fg: 240 10% 96%;
-  --sidebar-active-subtle: 262 45% 22%;
-  --sidebar-active-text: 262 90% 78%;
-  --shell-frame-bg: 224 8% 80%;
-  --shell-bg: 240 30% 4%;
-  --shell-border: 262 25% 18% / 0.5;
-  --gradient-mesh: radial-gradient(ellipse 80% 60% at 10% 0%, rgba(139, 92, 246, 0.22), transparent 55%),
-    radial-gradient(ellipse 70% 50% at 90% 10%, rgba(6, 182, 212, 0.16), transparent 50%),
-    radial-gradient(ellipse 50% 40% at 60% 80%, rgba(217, 70, 239, 0.12), transparent 55%),
-    hsl(240 25% 6%);
-  --glow-accent: 0 0 48px -8px rgba(139, 92, 246, 0.55), 0 0 32px -12px rgba(6, 182, 212, 0.4);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 32px -8px rgba(139, 92, 246, 0.15);
-  --card-shadow-hover: 0 4px 24px -4px rgba(139, 92, 246, 0.35), 0 8px 40px -8px rgba(6, 182, 212, 0.2);
-  --window-shadow: 0 4px 48px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(139, 92, 246, 0.12);
-  --app-shadow: 0 8px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(139, 92, 246, 0.08) inset;
+  --border: 222 12% 20% / 0.9;
+  --input: 222 12% 20%;
+  --ring: 221 83% 60%;
+  --sidebar-bg: 222 16% 11%;
+  --sidebar-footer-bg: 222 16% 11%;
+  --sidebar-fg: 220 14% 92%;
+  --sidebar-muted: 220 8% 58%;
+  --sidebar-section: 220 8% 52%;
+  --sidebar-border: 222 12% 18%;
+  --sidebar-border-strong: 222 11% 22%;
+  --sidebar-hover: 222 14% 15%;
+  --sidebar-active-bg: 222 14% 17%;
+  --sidebar-active-fg: 221 90% 74%;
+  --sidebar-active-subtle: 222 14% 14%;
+  --sidebar-active-text: 221 90% 74%;
+  --shell-frame-bg: 222 16% 8%;
+  --shell-bg: 222 16% 11%;
+  --shell-border: 222 12% 18% / 0.8;
+  --gradient-mesh: hsl(222 16% 11%);
+  --glow-accent: 0 0 36px -8px rgba(59, 130, 246, 0.3), 0 0 24px -12px rgba(99, 102, 241, 0.25);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 16px -6px rgba(0, 0, 0, 0.35);
+  --card-shadow-hover: 0 4px 20px -4px rgba(59, 130, 246, 0.2), 0 8px 32px -8px rgba(0, 0, 0, 0.4);
+  --window-shadow: 0 4px 32px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 0, 0, 0.35);
 }
 
 @theme inline {
@@ -173,28 +168,7 @@ body {
 
 .app-window::before,
 .app-window::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.app-window::before {
-  width: 420px;
-  height: 420px;
-  top: -120px;
-  left: -80px;
-  background: rgba(139, 92, 246, 0.25);
-}
-
-.app-window::after {
-  width: 360px;
-  height: 360px;
-  bottom: -100px;
-  right: -60px;
-  background: rgba(6, 182, 212, 0.2);
+  display: none;
 }
 
 .app-inner {
@@ -216,40 +190,14 @@ body {
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-  margin: 0;
-  background: hsl(var(--card));
-  backdrop-filter: blur(32px);
-  border-radius: 0;
-  border-top-left-radius: calc(var(--app-curve) + 0.5rem);
-  border-bottom-left-radius: calc(var(--app-curve) + 0.5rem);
-  border-top-right-radius: calc(var(--window-radius) - 2px);
-  border-bottom-right-radius: calc(var(--window-radius) - 2px);
-  box-shadow: var(--app-shadow);
+  /* Left curve only — flush on top, right, and bottom */
+  margin: 0 0 0 8px;
+  border-radius: 2rem 0 0 2rem;
+  /* Opaque page surface — navy chrome (--sidebar-bg on .app-inner) shows only
+     in the sidebar and the left gutter behind this panel's curve. */
+  background: hsl(var(--card-solid));
   border: 1px solid hsl(var(--border));
-}
-
-.app-surface::before,
-.app-surface::after {
-  content: "";
-  position: absolute;
-  left: calc((var(--app-curve) + 0.5rem) * -1);
-  width: calc(var(--app-curve) + 0.5rem);
-  height: calc(var(--app-curve) + 0.5rem);
-  background: transparent;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.app-surface::before {
-  top: 0;
-  border-bottom-right-radius: calc(var(--app-curve) + 0.5rem);
-  box-shadow: calc((var(--app-curve) + 0.5rem) / 2) calc((var(--app-curve) + 0.5rem) / -2) 0 calc((var(--app-curve) + 0.5rem) / 2) hsl(var(--card-solid) / 0.9);
-}
-
-.app-surface::after {
-  bottom: 0;
-  border-top-right-radius: calc(var(--app-curve) + 0.5rem);
-  box-shadow: calc((var(--app-curve) + 0.5rem) / 2) calc((var(--app-curve) + 0.5rem) / 2) 0 calc((var(--app-curve) + 0.5rem) / 2) hsl(var(--card-solid) / 0.9);
+  box-shadow: var(--app-shadow);
 }
 
 h1, h2, h3, h4, h5, h6 {
