@@ -1,104 +1,109 @@
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: 240 30% 98%;
-  --foreground: 240 25% 10%;
-  --card: 0 0% 100% / 0.72;
-  --card-solid: 0 0% 100%;
-  --card-foreground: 240 25% 10%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 240 25% 10%;
-  --primary: 221 83% 53%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 220 14% 94%;
-  --secondary-foreground: 220 20% 16%;
-  --muted: 220 14% 94%;
-  --muted-foreground: 220 9% 46%;
-  --accent: 221 83% 53%;
+  /* Verso-inspired warm paper + amber highlights */
+  --background: 30 45% 91%;
+  --foreground: 30 10% 25%;
+  --card: 30 48% 94%;
+  --card-solid: 30 40% 99%;
+  --card-foreground: 30 10% 15%;
+  --popover: 30 48% 94%;
+  --popover-foreground: 30 10% 15%;
+  --primary: 30 10% 15%;
+  --primary-foreground: 30 50% 98%;
+  --secondary: 30 22% 86%;
+  --secondary-foreground: 30 10% 25%;
+  --muted: 30 22% 86%;
+  --muted-foreground: 30 10% 55%;
+  --accent: 210 100% 60%;
   --accent-foreground: 0 0% 100%;
   --accent-cyan: 199 89% 48%;
-  --accent-violet: 221 83% 53%;
+  --accent-violet: 210 100% 60%;
   --accent-fuchsia: 292 84% 58%;
-  --destructive: 0 72% 51%;
+  --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --border: 220 13% 88%;
-  --input: 220 13% 88%;
-  --ring: 221 83% 53%;
+  --border: 30 10% 80%;
+  --input: 30 10% 80%;
+  --ring: 210 100% 70%;
+  --amber: 38 92% 50%;
+  --amber-foreground: 0 0% 100%;
+  --grid-dots: 30 20% 92%;
   --radius: 0.75rem;
-  /* Sidebar chrome — cool slate, Linear/Notion-style production neutral */
-  --sidebar-bg: 220 14% 96%;
-  --sidebar-footer-bg: 220 14% 96%;
-  --sidebar-fg: 220 20% 16%;
-  --sidebar-muted: 220 9% 46%;
-  --sidebar-section: 220 8% 52%;
-  --sidebar-border: 220 12% 90%;
-  --sidebar-border-strong: 220 11% 84%;
-  --sidebar-hover: 220 13% 92%;
-  --sidebar-active-bg: 0 0% 100%;
-  --sidebar-active-fg: 221 83% 48%;
-  --sidebar-active-subtle: 221 60% 96%;
-  --sidebar-active-text: 221 83% 48%;
-  --sidebar-accent-bar: linear-gradient(180deg, #6366f1, #3b82f6);
-  --shell-frame-bg: 220 13% 22%;
-  --shell-bg: 220 14% 96%;
-  --shell-border: 220 13% 86% / 0.8;
+  --sidebar-bg: 30 30% 96%;
+  --sidebar-footer-bg: 30 30% 96%;
+  --sidebar-fg: 30 10% 25%;
+  --sidebar-muted: 30 10% 55%;
+  --sidebar-section: 30 10% 48%;
+  --sidebar-border: 30 10% 90%;
+  --sidebar-border-strong: 30 10% 84%;
+  --sidebar-hover: 30 25% 92%;
+  --sidebar-active-bg: 38 92% 50% / 0.12;
+  --sidebar-active-fg: 28 30% 18%;
+  --sidebar-active-subtle: 38 92% 50% / 0.08;
+  --sidebar-active-text: 32 90% 38%;
+  --sidebar-accent-bar: hsl(38 92% 50%);
+  --shell-frame-bg: 28 18% 22%;
+  --shell-bg: 30 45% 91%;
+  --shell-border: 30 10% 78% / 0.9;
   --window-radius: 1rem;
   --app-curve: 1.25rem;
   --app-inset: 0.75rem;
   --shell-padding: 8px;
-  --gradient-brand: linear-gradient(135deg, #6366f1 0%, #3b82f6 50%, #0ea5e9 100%);
-  --gradient-brand-soft: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(59, 130, 246, 0.06) 100%);
-  --gradient-mesh: hsl(220 14% 96%);
-  --glow-accent: 0 0 32px -8px rgba(59, 130, 246, 0.25), 0 0 20px -12px rgba(99, 102, 241, 0.2);
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -6px rgba(15, 23, 42, 0.08);
-  --card-shadow-hover: 0 4px 16px -4px rgba(59, 130, 246, 0.12), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
-  --window-shadow: 0 4px 24px -6px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --app-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+  --gradient-brand: hsl(38 92% 50%);
+  --gradient-brand-soft: hsl(38 92% 50% / 0.1);
+  --gradient-mesh: hsl(30 45% 91%);
+  --glow-accent: 0 0 0 1px hsl(38 92% 50% / 0.25), 0 4px 16px -4px hsl(38 92% 50% / 0.18);
+  --card-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03), 0 4px 12px -4px rgba(0, 0, 0, 0.04);
+  --card-shadow-hover: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.05), 0 8px 20px -6px rgba(0, 0, 0, 0.06);
+  --window-shadow: 0 0 0 1px rgba(120, 60, 10, 0.08), 0 8px 32px -8px rgba(60, 30, 10, 0.12);
+  --app-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(60, 30, 10, 0.08);
 }
 
 html.dark {
-  --background: 240 25% 6%;
-  --foreground: 240 10% 94%;
-  --card: 240 20% 10% / 0.65;
-  --card-solid: 240 20% 10%;
-  --card-foreground: 240 10% 94%;
-  --popover: 240 20% 11%;
-  --popover-foreground: 240 10% 94%;
-  --primary: 221 83% 60%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 222 14% 16%;
-  --secondary-foreground: 220 14% 92%;
-  --muted: 222 14% 14%;
-  --muted-foreground: 220 8% 58%;
-  --accent: 221 83% 60%;
+  --background: 30 8% 10%;
+  --foreground: 30 10% 88%;
+  --card: 30 6% 14%;
+  --card-solid: 30 6% 11%;
+  --card-foreground: 30 10% 90%;
+  --popover: 30 6% 14%;
+  --popover-foreground: 30 10% 90%;
+  --primary: 30 10% 90%;
+  --primary-foreground: 30 8% 10%;
+  --secondary: 30 6% 18%;
+  --secondary-foreground: 30 10% 88%;
+  --muted: 30 6% 18%;
+  --muted-foreground: 30 10% 55%;
+  --accent: 210 100% 65%;
   --accent-foreground: 0 0% 100%;
-  --border: 222 12% 20% / 0.9;
-  --input: 222 12% 20%;
-  --ring: 221 83% 60%;
-  --sidebar-bg: 222 16% 11%;
-  --sidebar-footer-bg: 222 16% 11%;
-  --sidebar-fg: 220 14% 92%;
-  --sidebar-muted: 220 8% 58%;
-  --sidebar-section: 220 8% 52%;
-  --sidebar-border: 222 12% 18%;
-  --sidebar-border-strong: 222 11% 22%;
-  --sidebar-hover: 222 14% 15%;
-  --sidebar-active-bg: 222 14% 17%;
-  --sidebar-active-fg: 221 90% 74%;
-  --sidebar-active-subtle: 222 14% 14%;
-  --sidebar-active-text: 221 90% 74%;
-  --shell-frame-bg: 222 16% 8%;
-  --shell-bg: 222 16% 11%;
-  --shell-border: 222 12% 18% / 0.8;
-  --gradient-mesh: hsl(222 16% 11%);
-  --glow-accent: 0 0 36px -8px rgba(59, 130, 246, 0.3), 0 0 24px -12px rgba(99, 102, 241, 0.25);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 16px -6px rgba(0, 0, 0, 0.35);
-  --card-shadow-hover: 0 4px 20px -4px rgba(59, 130, 246, 0.2), 0 8px 32px -8px rgba(0, 0, 0, 0.4);
-  --window-shadow: 0 4px 32px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 0, 0, 0.35);
+  --border: 30 6% 20%;
+  --input: 30 6% 20%;
+  --ring: 210 100% 65%;
+  --amber: 38 85% 55%;
+  --grid-dots: 30 6% 16%;
+  --sidebar-bg: 30 6% 8%;
+  --sidebar-footer-bg: 30 6% 8%;
+  --sidebar-fg: 30 10% 88%;
+  --sidebar-muted: 30 10% 55%;
+  --sidebar-section: 30 10% 52%;
+  --sidebar-border: 30 6% 16%;
+  --sidebar-border-strong: 30 6% 20%;
+  --sidebar-hover: 30 6% 14%;
+  --sidebar-active-bg: 38 85% 55% / 0.16;
+  --sidebar-active-fg: 30 10% 96%;
+  --sidebar-active-subtle: 38 85% 55% / 0.1;
+  --sidebar-active-text: 38 85% 62%;
+  --shell-frame-bg: 30 8% 6%;
+  --shell-bg: 30 8% 10%;
+  --shell-border: 30 6% 18% / 0.9;
+  --gradient-mesh: hsl(30 8% 10%);
+  --glow-accent: 0 0 0 1px hsl(38 85% 55% / 0.3), 0 4px 16px -4px hsl(38 85% 55% / 0.22);
+  --card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.2), 0 4px 12px -4px rgba(0, 0, 0, 0.3);
+  --card-shadow-hover: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.25), 0 8px 20px -6px rgba(0, 0, 0, 0.35);
+  --window-shadow: 0 8px 40px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --app-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.35);
 }
 
 @theme inline {
@@ -121,8 +126,10 @@ html.dark {
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+  --color-amber: hsl(var(--amber));
   --font-sans: 'Figtree', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+  --font-mono-ui: 'Roboto Mono', monospace;
 }
 
 html,
@@ -136,6 +143,10 @@ body {
   color: hsl(var(--foreground));
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-ui {
+  font-family: var(--font-mono-ui);
 }
 
 /* Outermost OS frame — solid dark grey, no gradient */
@@ -162,8 +173,9 @@ body {
   border-radius: var(--window-radius);
   border: 1px solid hsl(var(--shell-border));
   box-shadow: var(--window-shadow);
-  background: var(--gradient-mesh);
-  backdrop-filter: blur(20px);
+  background-color: hsl(var(--gradient-mesh));
+  background-image: radial-gradient(circle, hsl(var(--grid-dots)) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 .app-window::before,
@@ -179,7 +191,6 @@ body {
   flex: 1;
   overflow: hidden;
   background: hsl(var(--sidebar-bg));
-  backdrop-filter: blur(24px);
 }
 
 .app-surface {
@@ -209,15 +220,14 @@ h1, h2, h3, h4, h5, h6 {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, rgba(139, 92, 246, 0.4), rgba(6, 182, 212, 0.4));
+  background: hsl(var(--border));
   border-radius: 4px;
 }
 
-/* Glass + gradient border cards */
+/* Production surfaces — opaque, minimal chrome */
 .card-surface {
   position: relative;
-  background: hsl(var(--card));
-  backdrop-filter: blur(16px);
+  background: hsl(var(--card-solid));
   border: 1px solid hsl(var(--border));
   box-shadow: var(--card-shadow);
   border-radius: var(--radius);
@@ -225,20 +235,18 @@ h1, h2, h3, h4, h5, h6 {
 
 .card-surface-interactive {
   position: relative;
-  background: hsl(var(--card));
-  backdrop-filter: blur(16px);
+  background: hsl(var(--card-solid));
   border: 1px solid hsl(var(--border));
   box-shadow: var(--card-shadow);
   border-radius: var(--radius);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.15s, box-shadow 0.15s;
   cursor: pointer;
 }
 
-/* Hover changes colour only — never position. A translate here made every card
-   the cursor crossed lift and drop while scrolling, so the whole list rippled. */
 .card-surface-interactive:hover {
-  border-color: hsl(var(--accent) / 0.45);
+  border-color: hsl(var(--border));
   box-shadow: var(--card-shadow-hover);
+  transform: translateY(-1px);
 }
 
 .ai-gradient-text {
@@ -279,66 +287,37 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .input-glow:focus {
-  border-color: hsl(var(--accent) / 0.6) !important;
-  box-shadow: 0 0 0 3px hsl(var(--accent) / 0.15), var(--glow-accent) !important;
+  border-color: hsl(var(--ring) / 0.5) !important;
+  box-shadow: 0 0 0 3px hsl(var(--ring) / 0.12) !important;
 }
 
-.kpi-glow {
-  position: relative;
-  overflow: hidden;
-}
-
-.kpi-glow::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--gradient-brand-soft);
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-
-.kpi-glow:hover::after {
-  opacity: 1;
-}
-
-.agent-orb {
-  position: relative;
-  animation: pulse-glow 3s ease-in-out infinite;
-}
-
-.agent-orb::before {
-  content: "";
-  position: absolute;
-  inset: -8px;
-  border-radius: inherit;
-  background: var(--gradient-brand);
-  opacity: 0.35;
-  filter: blur(16px);
-  z-index: -1;
+.kpi-tile {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card-solid));
 }
 
 .suggestion-chip {
-  background: hsl(var(--card));
+  background: hsl(var(--card-solid));
   border: 1px solid hsl(var(--border));
-  transition: all 0.2s;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 
 .suggestion-chip:hover {
-  border-color: hsl(var(--accent) / 0.35);
-  background: hsl(var(--muted) / 0.8);
+  border-color: hsl(var(--amber) / 0.35);
+  background: hsl(var(--amber) / 0.08);
+  box-shadow: var(--card-shadow);
 }
 
 .chat-user {
-  background: var(--gradient-brand);
-  color: white;
-  box-shadow: var(--glow-accent);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: var(--card-shadow);
 }
 
 .chat-assistant {
-  background: hsl(var(--card));
+  background: hsl(var(--card-solid));
   border: 1px solid hsl(var(--border));
-  backdrop-filter: blur(12px);
 }
 
 .chat-assistant::before {
@@ -349,7 +328,7 @@ h1, h2, h3, h4, h5, h6 {
   bottom: 12px;
   width: 3px;
   border-radius: 2px;
-  background: var(--gradient-brand);
+  background: hsl(var(--amber));
 }
 
 /* File preview — document & markdown renderers */

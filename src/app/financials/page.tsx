@@ -9,6 +9,7 @@ import {
 import { PageShell, FilterField, TableLinkRow, TableCellLink } from "@/components/page-shell";
 import { PAGE_META } from "@/lib/page-meta";
 import { useUser } from "@/components/user-context";
+import { useConfirm } from "@/components/app-dialogs";
 
 interface ProjectFinancial {
   id: string; name: string; budgetTotal: number; budgetSpent: number;
@@ -71,6 +72,7 @@ const EMPTY_FORM: LogForm = { projectId: "", userId: "", hours: "", date: today(
 
 export default function FinancialsPage() {
   const { loading: userLoading } = useUser();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [projects, setProjects] = useState<ProjectFinancial[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntryRow[]>([]);
   const [totals, setTotals] = useState<Totals>(ZERO_TOTALS);
@@ -164,8 +166,14 @@ export default function FinancialsPage() {
       .finally(() => setSaving(false));
   }
 
-  function removeEntry(id: string) {
-    if (!window.confirm("Delete this time entry? The project's spend will be adjusted.")) return;
+  async function removeEntry(id: string) {
+    const ok = await confirm({
+      title: "Delete time entry",
+      description: "Delete this time entry? The project's spend will be adjusted.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) return;
     setError("");
     fetch(`/api/time-entries/${id}`, { method: "DELETE" })
       .then(r => r.json().then(b => { if (!r.ok) throw new Error(b.error || "Failed to delete entry"); return b; }))
@@ -458,6 +466,7 @@ export default function FinancialsPage() {
           </div>
         </div>
       </Modal>
+      <ConfirmDialog />
     </PageShell>
   );
 }

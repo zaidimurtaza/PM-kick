@@ -1,114 +1,97 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { Trash2, X, Copy, Check } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
-import {
-  LoadingState, AccessDenied, SectionTitle, StatusBadge,
-  Button, Input, Select, Modal,
-} from "@/components/ui";
-import { Markdown } from "@/components/markdown";
-import { RichEditor } from "@/components/rich-editor";
-import { X } from "lucide-react";
+import { LoadingState, AccessDenied, Button } from "@/components/ui";
+import { TaskKeyBadge, TaskTypeBadge } from "@/components/pm-badges";
 import { teamBasePath } from "@/lib/team-utils";
+import { useConfirm } from "@/components/app-dialogs";
+import { cn } from "@/lib/utils";
+import type { TaskLinkRef, TaskFileRef, ChecklistItem, Watcher } from "@/lib/types";
+import { Sidebar } from "@/components/task-detail/sidebar";
+import { DescriptionBlock } from "@/components/task-detail/description-block";
+import { Checklist } from "@/components/task-detail/checklist";
+import { LinkedTasks } from "@/components/task-detail/linked-tasks";
+import { Attachments } from "@/components/task-detail/attachments";
+import { Comments } from "@/components/task-detail/comments";
+import { Watchers } from "@/components/task-detail/watchers";
+import { ActivityFeed } from "@/components/task-detail/activity-feed";
+import type {
+  DetailTask, CommentItem, ActivityItem, MemberOption, EpicOption, SprintOption,
+  Permissions, TaskPatch,
+} from "@/components/task-detail/types";
 
-interface TaskData {
-  id: string; title: string; description: string; status: string; points: number; priority: number;
-  actualHours: number; actualCost: number; labels: string[];
-  ownerId: string; epicId: string; sprintId: string | null;
-  ownerName: string; epicTitle: string; sprintName: string | null; externalTicketId: string;
+interface Payload {
+  team: { name: string };
+  teamRole: "lead" | "contributor" | "viewer";
+  permissions: Permissions;
+  task: DetailTask;
+  comments: CommentItem[];
+  links: TaskLinkRef[];
+  files: TaskFileRef[];
+  activity: ActivityItem[];
+  checklist: ChecklistItem[];
+  watchers: Watcher[];
+  watching: boolean;
+  epics: EpicOption[];
+  sprints: SprintOption[];
+  members: MemberOption[];
 }
-interface Option { id: string; name: string }
-
-const PRIORITY_LABELS = ["No priority", "Low", "Medium", "High", "Urgent"];
 
 export default function TaskDetailPage() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
   const router = useRouter();
-  const [task, setTask] = useState<TaskData | null>(null);
-  const [epics, setEpics] = useState<Option[]>([]);
-  const [sprints, setSprints] = useState<Option[]>([]);
-  const [members, setMembers] = useState<Option[]>([]);
-  const [perms, setPerms] = useState({ canEdit: false, canManage: false, canDelete: false });
-  const [loading, setLoading] = useState(true);
+  const { confirm, ConfirmDialog } = useConfirm();
+
+  const [data, setData] = useState<Payload | null>(null);
+  const [task, setTask] = useState<DetailTask | null>(null);
+  const [denied, setDenied] = useState(false);
   const [error, setError] = useState("");
+  // Loading is derived from which task the loaded data belongs to, so we never
+  // call setState synchronously in the effect body just to flip a spinner.
+  const [loadedKey, setLoadedKey] = useState("");
+  const routeKey = `${slug}/${id}`;
+  const loading = loadedKey !== routeKey;
 
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    title: "", description: "", status: "", priority: 0, points: "",
-    ownerId: "", epicId: "", sprintId: "", labels: "",
-  });
-
-  const load = useCallback(() => {
+  useEffect(() => {
+    let alive = true;
     fetch(`/api/teams/${slug}/tasks/${id}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => {
-        if (!d) return;
-        setTask(d.task);
-        setEpics((d.epics || []).map((e: { id: string; title: string }) => ({ id: e.id, name: e.title })));
-        setSprints(d.sprints || []);
-        setMembers(d.members || []);
-        setPerms(d.permissions ?? { canEdit: false, canManage: false, canDelete: false });
-      })
-      .finally(() => setLoading(false));
+      .then(r => { if (!r.ok) { setDenied(true); throw new Error("load"); } return r.json(); })
+      .then((d: Payload) => { if (alive) { setData(d); setTask(d.task); setDenied(false); } })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoadedKey(routeKey); });
+    return () => { alive = false; };
+  }, [slug, id, routeKey]);
+
+  /** PATCHes the task, merges the fresh row back, and surfaces any error. */
+  const patch = useCallback(async (body: TaskPatch): Promise<boolean> => {
+    setError("");
+    try {
+      const res = await fetch(`/api/teams/${slug}/tasks/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(d.error || "Could not save changes."); return false; }
+      if (d.task) setTask(prev => (prev ? { ...prev, ...d.task } : prev));
+      return true;
+    } catch {
+      setError("Network error — nothing was saved.");
+      return false;
+    }
   }, [slug, id]);
 
-  useEffect(() => { load(); }, [load]);
-
-  function openEdit() {
-    if (!task) return;
-    setForm({
-      title: task.title,
-      description: task.description ?? "",
-      status: task.status,
-      priority: task.priority ?? 0,
-      points: String(task.points ?? 0),
-      ownerId: task.ownerId ?? "",
-      epicId: task.epicId ?? "",
-      sprintId: task.sprintId ?? "",
-      labels: (task.labels ?? []).join(", "),
-    });
-    setError("");
-    setEditing(true);
-  }
-
-  async function save() {
-    setSaving(true);
-    setError("");
-    // A contributor may only push their own card along; re-planning it (owner,
-    // epic, sprint, title, labels) is a lead action, so those keys are only sent
-    // when the server said they would be accepted.
-    const body: Record<string, unknown> = {
-      status: form.status,
-      priority: form.priority,
-      points: form.points.trim() ? Number(form.points) : 0,
-    };
-    if (perms.canManage) {
-      body.title = form.title.trim();
-      body.description = form.description;
-      body.ownerId = form.ownerId;
-      body.epicId = form.epicId;
-      // Empty string means "no sprint" — an explicit null sends it to the backlog.
-      body.sprintId = form.sprintId || null;
-      body.labels = form.labels.split(",").map(l => l.trim()).filter(Boolean);
-    }
-
-    const res = await fetch(`/api/teams/${slug}/tasks/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    setSaving(false);
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(d.error || "Could not save this task."); return; }
-    if (d?.task) setTask(t => (t ? { ...t, ...d.task } : t));
-    setEditing(false);
-  }
-
   async function remove() {
-    if (!window.confirm("Delete this task? This cannot be undone.")) return;
-    setError("");
+    const ok = await confirm({
+      title: "Delete task",
+      description: "Delete this task? This cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/teams/${slug}/tasks/${id}`, { method: "DELETE" });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
@@ -119,117 +102,171 @@ export default function TaskDetailPage() {
   }
 
   if (loading) return <LoadingState />;
-  if (!task) return <AccessDenied />;
+  if (denied || !data || !task) return <AccessDenied />;
+
+  const { permissions: perms, teamRole } = data;
+  const canContribute = teamRole !== "viewer";
+  const reporterName = data.members.find(m => m.id === task.createdById)?.name ?? "Unknown";
 
   return (
     <PageShell
-      meta={{ title: task.title, subtitle: task.externalTicketId || "Task", guide: "Task detail — cost rolls up to the parent epic.", steps: [] }}
+      meta={{
+        title: task.title,
+        subtitle: `${task.taskKey} · ${data.team.name}`,
+        guide: "Edit properties inline — click any field in the sidebar. Cost and points roll up to the parent epic and sprint.",
+        steps: [],
+      }}
       breadcrumb={[
+        { label: data.team.name, href: `${teamBasePath(slug)}/tasks` },
         { label: "Tasks", href: `${teamBasePath(slug)}/tasks` },
-        { label: task.title },
+        { label: task.taskKey },
       ]}
-      actions={perms.canEdit ? <Button size="sm" variant="secondary" onClick={openEdit}>Edit</Button> : undefined}
+      actions={
+        perms.canDelete
+          ? (
+            <Button size="sm" variant="secondary" onClick={remove}>
+              <Trash2 size={14} /> Delete
+            </Button>
+          )
+          : undefined
+      }
     >
-      <div className="space-y-6 py-4">
+      <div className="py-4">
         {error && (
-          <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+          <div className="mb-4 flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
             <span className="flex-1">{error}</span>
             <button onClick={() => setError("")} aria-label="Dismiss error"><X size={13} /></button>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={task.status} />
-          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{PRIORITY_LABELS[task.priority] ?? "No priority"}</span>
-          <span className="text-xs text-muted-foreground">{task.points} pts</span>
-          {(task.labels ?? []).map(label => (
-            <span key={label} className="rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">{label}</span>
-          ))}
-        </div>
-
-        <div className="card-surface p-5">
-          <SectionTitle action={perms.canEdit ? <button onClick={openEdit} className="text-xs font-medium text-accent hover:underline">Edit</button> : undefined}>
-            Description
-          </SectionTitle>
-          {task.description?.trim()
-            ? <Markdown>{task.description}</Markdown>
-            : <p className="text-sm text-muted-foreground">No description yet.{perms.canManage ? " Click Edit to add one." : ""}</p>}
-        </div>
-
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-          <div><dt className="text-muted-foreground">Assignee</dt><dd className="font-medium">{task.ownerName}</dd></div>
-          <div><dt className="text-muted-foreground">Epic</dt><dd>{task.epicTitle}</dd></div>
-          <div><dt className="text-muted-foreground">Sprint</dt><dd>{task.sprintName ?? "Backlog"}</dd></div>
-          <div><dt className="text-muted-foreground">Logged</dt><dd>{task.actualHours}h · ${task.actualCost.toLocaleString()}</dd></div>
-        </dl>
-
-        {perms.canDelete && (
-          <div className="border-t border-border pt-4">
-            <button onClick={remove} className="text-xs font-medium text-rose-500 hover:underline">Delete task</button>
+        {/* Hero: type + key + inline-editable title */}
+        <div className="mb-6">
+          <div className="mb-2 flex items-center gap-2">
+            <TaskTypeBadge type={task.type} showLabel />
+            <KeyCopy taskKey={task.taskKey} />
           </div>
-        )}
+          <TitleEditor
+            title={task.title}
+            canEdit={perms.canManage}
+            onSave={next => patch({ title: next })}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          {/* Main column */}
+          <div className="min-w-0 space-y-6">
+            <DescriptionBlock description={task.description} canManage={perms.canManage} onPatch={patch} />
+            <Checklist slug={slug} taskId={id} items={data.checklist} canEdit={perms.canEdit} />
+            <LinkedTasks slug={slug} taskId={id} links={data.links} canEdit={canContribute} />
+            <Attachments slug={slug} taskId={id} files={data.files} canEdit={canContribute} />
+            <Comments slug={slug} taskId={id} comments={data.comments} members={data.members} />
+            <ActivityFeed activity={data.activity} />
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6 lg:sticky lg:top-4 lg:self-start">
+            <Sidebar
+              task={task}
+              members={data.members}
+              epics={data.epics}
+              sprints={data.sprints}
+              perms={perms}
+              reporterName={reporterName}
+              onPatch={patch}
+            />
+            <Watchers slug={slug} taskId={id} watchers={data.watchers} watching={data.watching} />
+          </div>
+        </div>
       </div>
 
-      <Modal open={editing} onClose={() => setEditing(false)} size="xl" title="Edit task">
-        <div className="space-y-3">
-          <input
-            value={form.title}
-            onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-            placeholder="Task title"
-            disabled={!perms.canManage}
-            className="w-full bg-transparent text-2xl font-semibold text-foreground placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-70"
-          />
-          {perms.canManage
-            ? <RichEditor value={form.description} onChange={v => setForm(f => ({ ...f, description: v }))} minHeight={160} placeholder="Add description…" />
-            : <p className="text-xs text-muted-foreground">Only a team lead can change the description, assignee, epic or sprint.</p>}
-
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <Select value={form.status} onChange={v => setForm(f => ({ ...f, status: v }))}>
-              <option value="backlog">Backlog</option>
-              <option value="todo">To do</option>
-              <option value="in_progress">In progress</option>
-              <option value="done">Done</option>
-            </Select>
-            <Select value={String(form.priority)} onChange={v => setForm(f => ({ ...f, priority: Number(v) }))}>
-              {PRIORITY_LABELS.map((label, i) => <option key={i} value={i}>{label}</option>)}
-            </Select>
-            <div className="w-20"><Input value={form.points} onChange={v => setForm(f => ({ ...f, points: v.replace(/[^0-9]/g, "") }))} placeholder="Pts" /></div>
-          </div>
-
-          {perms.canManage && (
-            <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">
-              <div>
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">Assignee</span>
-                <Select value={form.ownerId} onChange={v => setForm(f => ({ ...f, ownerId: v }))} className="w-full">
-                  {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </Select>
-              </div>
-              <div>
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">Epic</span>
-                <Select value={form.epicId} onChange={v => setForm(f => ({ ...f, epicId: v }))} className="w-full">
-                  {epics.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-                </Select>
-              </div>
-              <div>
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">Sprint</span>
-                <Select value={form.sprintId} onChange={v => setForm(f => ({ ...f, sprintId: v }))} className="w-full">
-                  <option value="">Backlog (no sprint)</option>
-                  {sprints.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Select>
-              </div>
-              <div className="sm:col-span-3">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">Labels (comma separated)</span>
-                <Input value={form.labels} onChange={v => setForm(f => ({ ...f, labels: v }))} placeholder="regression, needs-design" />
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-4">
-          {error && <span className="mr-auto text-xs text-rose-500">{error}</span>}
-          <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-          <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "Saving…" : "Save changes"}</Button>
-        </div>
-      </Modal>
+      <ConfirmDialog />
     </PageShell>
+  );
+}
+
+/** The task key with a click-to-copy affordance. */
+function KeyCopy({ taskKey }: { taskKey: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard?.writeText(taskKey).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        }).catch(() => {});
+      }}
+      title="Copy key"
+      className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-muted/60"
+    >
+      <TaskKeyBadge taskKey={taskKey} />
+      {copied
+        ? <Check size={12} className="text-emerald-500" />
+        : <Copy size={12} className="text-muted-foreground/60" />}
+    </button>
+  );
+}
+
+/**
+ * Inline title: a heading that becomes a textarea on click (leads only). Saves
+ * on blur or Enter, reverts on Escape.
+ */
+function TitleEditor({ title, canEdit, onSave }: {
+  title: string; canEdit: boolean; onSave: (next: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(title);
+  const [saving, setSaving] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (editing && ref.current) {
+      ref.current.focus();
+      ref.current.select();
+    }
+  }, [editing]);
+
+  async function commit() {
+    const next = draft.trim();
+    if (!next || next === title) { setEditing(false); setDraft(title); return; }
+    setSaving(true);
+    const ok = await onSave(next);
+    setSaving(false);
+    if (ok) setEditing(false);
+    else setDraft(title);
+  }
+
+  if (!canEdit) {
+    return <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground">{title}</h1>;
+  }
+
+  if (editing) {
+    return (
+      <textarea
+        ref={ref}
+        value={draft}
+        rows={1}
+        disabled={saving}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+          if (e.key === "Escape") { setDraft(title); setEditing(false); }
+        }}
+        className="w-full resize-none rounded-lg border border-ring bg-transparent text-2xl font-semibold leading-tight tracking-tight text-foreground focus:outline-none focus:ring-2 focus:ring-ring/20"
+      />
+    );
+  }
+
+  return (
+    <h1
+      onClick={() => { setDraft(title); setEditing(true); }}
+      className={cn(
+        "-mx-1 cursor-text rounded-lg px-1 text-2xl font-semibold leading-tight tracking-tight text-foreground hover:bg-muted/40",
+      )}
+      title="Click to edit"
+    >
+      {title}
+    </h1>
   );
 }

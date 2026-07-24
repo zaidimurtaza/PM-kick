@@ -12,7 +12,27 @@ import { PageShell, FilterField } from "@/components/page-shell";
 import { PAGE_META } from "@/lib/page-meta";
 import { formatIssueKey } from "@/lib/formatters";
 import { useUser } from "@/components/user-context";
-import { ChevronRight, Tag, SignalHigh, UserCircle2, Layers, Boxes } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ChevronRight, Tag, SignalHigh, UserCircle2, Layers, Boxes, Bug, Inbox, Frown, Ban } from "lucide-react";
+
+// Issues carry their own type vocabulary (distinct from task types), so the
+// colourful glyph is mapped locally rather than reusing TaskTypeIcon.
+const ISSUE_TYPE_META: Record<string, { icon: typeof Bug; text: string; bg: string; label: string }> = {
+  bug: { icon: Bug, text: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-950/40", label: "Bug" },
+  request: { icon: Inbox, text: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-950/40", label: "Request" },
+  complaint: { icon: Frown, text: "text-violet-600 dark:text-violet-400", bg: "bg-violet-50 dark:bg-violet-950/40", label: "Complaint" },
+  blocker: { icon: Ban, text: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-950/40", label: "Blocker" },
+};
+
+function IssueTypeIcon({ type, size = 14, className }: { type: string; size?: number; className?: string }) {
+  const meta = ISSUE_TYPE_META[type] ?? ISSUE_TYPE_META.bug;
+  const Icon = meta.icon;
+  return (
+    <span title={meta.label} className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded", meta.bg, className)}>
+      <Icon size={size} className={meta.text} />
+    </span>
+  );
+}
 
 interface IssueRow {
   id: string; type: string; title: string; severity: string; status: string;
@@ -212,7 +232,8 @@ function IssuesPageInner() {
                 <div className="flex items-center gap-2 px-3 py-2.5 md:gap-3 md:px-4">
                   <Link href={`/issues/${issue.id}`} className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
                     <span className="hidden w-14 shrink-0 font-mono text-[11px] text-muted-foreground md:inline">{formatIssueKey(issue.id, issue.type)}</span>
-                    <TypeBadge type={issue.type} />
+                    <IssueTypeIcon type={issue.type} />
+                    <span className="hidden sm:inline"><TypeBadge type={issue.type} /></span>
                     <span className={`hidden w-16 shrink-0 text-xs uppercase md:inline ${severityColors[issue.severity]}`}>{issue.severity}</span>
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:text-accent">{issue.title}</span>
                     {issue.linkedProjectName && <span className="hidden shrink-0 text-xs text-muted-foreground lg:block">{issue.linkedProjectName}</span>}
@@ -259,6 +280,7 @@ function IssueCard({ issue, severityColors }: { issue: IssueRow; severityColors:
   return (
     <Link href={`/issues/${issue.id}`} className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-accent/40">
       <span className="font-mono text-[11px] text-muted-foreground">{formatIssueKey(issue.id, issue.type)}</span>
+      <IssueTypeIcon type={issue.type} />
       <TypeBadge type={issue.type} />
       <span className="flex-1 text-sm font-medium">{issue.title}</span>
       <span className={`text-xs uppercase ${severityColors[issue.severity]}`}>{issue.severity}</span>

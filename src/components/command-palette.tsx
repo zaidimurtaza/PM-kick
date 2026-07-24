@@ -111,9 +111,9 @@ export function CommandPalette() {
   return (
     <>
       <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm" onClick={close} />
-      <div className="fixed left-1/2 top-[18%] z-[101] w-full max-w-xl -translate-x-1/2 ai-gradient-border shadow-[var(--glow-accent)]">
+      <div className="fixed left-1/2 top-[18%] z-[101] w-full max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-[hsl(var(--card-solid))] shadow-xl">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Search size={18} className="text-violet-500" />
+          <Search size={18} className="text-[hsl(var(--amber))]" />
           <input
             autoFocus
             value={query}
@@ -139,7 +139,7 @@ export function CommandPalette() {
                 onClick={() => go(item.href)}
                 className={cn(
                   "flex w-full items-center gap-3 px-4 py-2.5 text-sm",
-                  i === active ? "bg-gradient-to-r from-violet-500/10 to-cyan-500/10 text-violet-600 dark:text-violet-300" : "hover:bg-muted/50"
+                  i === active ? "bg-[hsl(var(--amber)/0.1)] text-[hsl(var(--amber))]" : "hover:bg-muted/50"
                 )}
               >
                 {"type" in item && item.type ? (

@@ -1,19 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { PageShell, TabBar } from "@/components/page-shell";
-import { Button, Input, Select, LoadingState, AccessDenied, Avatar } from "@/components/ui";
-import { CreateDialog, DialogTitleInput, PropertyPill, PropertyInput } from "@/components/create-dialog";
-import { StatusIcon, PriorityIcon, MetaPill, PRIORITY_LABELS } from "@/components/board-icons";
-import { BacklogList, type BacklogTask } from "@/components/backlog-list";
+import { Button, Input, Select, LoadingState, AccessDenied } from "@/components/ui";
+import { CreateDialog, DialogTitleInput, PropertyPill, PropertyInput, PropertyDate } from "@/components/create-dialog";
+import { StatusIcon } from "@/components/board-icons";
+import { TASK_TYPES, taskTypeLabel } from "@/components/pm-badges";
+import { BacklogList, type BacklogTask, type BacklogGroupBy } from "@/components/backlog-list";
+import { BoardCard } from "@/components/board-card";
+import { LabelMultiSelect } from "@/components/board-label-picker";
 import { RichEditor } from "@/components/rich-editor";
-import { CircleDashed, SignalHigh, UserCircle2, Layers, Timer, Hash, Plus, Clock, X } from "lucide-react";
-import { formatRecordKey } from "@/lib/formatters";
+import { CircleDashed, SignalHigh, UserCircle2, Layers, Timer, Hash, Plus, Shapes, X, CalendarClock } from "lucide-react";
 import { useUser } from "@/components/user-context";
-import { teamBasePath } from "@/lib/team-utils";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/app-dialogs";
+import type { Label } from "@/lib/types";
 
 type TaskRow = BacklogTask;
 
@@ -43,57 +45,35 @@ const COLS = [
   { key: "done", label: "Done" },
 ];
 
+const TYPE_OPTIONS = TASK_TYPES.map(t => ({ value: t, label: taskTypeLabel(t) }));
+
+const DUE_OPTIONS = [
+  { value: "", label: "Due: any" },
+  { value: "overdue", label: "Due: overdue" },
+  { value: "week", label: "Due: this week" },
+  { value: "has", label: "Due: has due date" },
+];
+
 /**
- * Board card. Everything that identifies the task is on the face of it — key,
- * assignee, status, priority, estimate, epic, sprint — so the board is readable
- * without opening anything.
+ * Whole days between the client's today and a `"YYYY-MM-DD"` due date (negative
+ * = past). Date-only, so it matches how the badge reads the same string.
+ * Returns null when there is no due date.
  */
-function TaskCard({ task, slug, sprintName }: { task: TaskRow; slug: string; sprintName: string | null }) {
-  return (
-    <li
-      draggable
-      onDragStart={e => e.dataTransfer.setData("taskId", task.id)}
-      className={cn(
-        "group cursor-grab rounded-lg border border-border bg-card shadow-sm transition-shadow hover:shadow-md active:cursor-grabbing",
-        task.isOwn && "border-l-2 border-l-violet-500",
-      )}
-    >
-      <Link href={`${teamBasePath(slug)}/tasks/${task.id}`} className="block space-y-2 p-3">
-        <div className="flex items-start gap-2">
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {task.externalTicketId || formatRecordKey(task.id)}
-          </span>
-          <span className="ml-auto" title={task.ownerName}>
-            <Avatar initials={task.ownerInitials || "?"} size="sm" />
-          </span>
-        </div>
-
-        <div className="flex items-start gap-1.5">
-          <StatusIcon status={task.status} className="mt-[3px]" />
-          <p className="line-clamp-2 text-sm font-medium leading-snug text-foreground group-hover:text-accent">
-            {task.title}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <MetaPill icon={<PriorityIcon priority={task.priority} size={12} />} title={PRIORITY_LABELS[task.priority] ?? "No priority"}>
-            {PRIORITY_LABELS[task.priority] ?? "No priority"}
-          </MetaPill>
-          {task.points > 0 && (
-            <MetaPill icon={<Hash size={11} />} title={`${task.points} story points`}>{task.points}</MetaPill>
-          )}
-          {task.actualHours > 0 && (
-            <MetaPill icon={<Clock size={11} />} title={`${task.actualHours}h logged`}>{task.actualHours}h</MetaPill>
-          )}
-          <MetaPill icon={<Layers size={11} />} title={`Epic: ${task.epicTitle}`}>{task.epicTitle}</MetaPill>
-          {sprintName && (
-            <MetaPill icon={<Timer size={11} />} title={`Sprint: ${sprintName}`}>{sprintName}</MetaPill>
-          )}
-        </div>
-      </Link>
-    </li>
-  );
+function dueDiffDays(dueDate: string | null): number | null {
+  if (!dueDate) return null;
+  const [y, m, d] = dueDate.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86_400_000);
 }
+
+const GROUP_OPTIONS: { value: BacklogGroupBy; label: string }[] = [
+  { value: "none", label: "No grouping" },
+  { value: "status", label: "Group by status" },
+  { value: "assignee", label: "Group by assignee" },
+  { value: "epic", label: "Group by epic" },
+];
 
 /**
  * Moves `dragId` between its new neighbours in a rank-ordered list. Mirrors what
@@ -124,11 +104,13 @@ function reorderList(list: TaskRow[], dragId: string, beforeId: string | null, a
 export default function TeamTasksPage() {
   const { slug } = useParams<{ slug: string }>();
   const { user } = useUser();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [team, setTeam] = useState<{ name: string } | null>(null);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [epics, setEpics] = useState<EpicOpt[]>([]);
   const [sprints, setSprints] = useState<SprintOpt[]>([]);
   const [members, setMembers] = useState<MemberOpt[]>([]);
+  const [labels, setLabels] = useState<Label[]>([]);
   const [perms, setPerms] = useState({ canWrite: false, canManage: false });
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
@@ -139,6 +121,10 @@ export default function TeamTasksPage() {
   const [sprintFilter, setSprintFilter] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [labelFilter, setLabelFilter] = useState("");
+  const [dueFilter, setDueFilter] = useState("");
+  const [groupBy, setGroupBy] = useState<BacklogGroupBy>("none");
   const [text, setText] = useState("");
 
   const [showCreate, setShowCreate] = useState(false);
@@ -148,8 +134,11 @@ export default function TeamTasksPage() {
   const [sprintId, setSprintId] = useState("");
   const [ownerId, setOwnerId] = useState("");
   const [status, setStatus] = useState("todo");
+  const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState(0);
   const [points, setPoints] = useState("");
+  const [type, setType] = useState("feature");
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   const [createMore, setCreateMore] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createErr, setCreateErr] = useState("");
@@ -175,6 +164,15 @@ export default function TeamTasksPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Labels are org-wide and rarely change; one fetch feeds both the filter and
+  // the create picker.
+  useEffect(() => {
+    fetch(`/api/labels`)
+      .then(r => (r.ok ? r.json() : { labels: [] }))
+      .then(d => setLabels(d.labels || []))
+      .catch(() => {});
+  }, []);
+
   function openCreate(initialStatus = "todo") {
     setTitle("");
     setDescription("");
@@ -182,8 +180,11 @@ export default function TeamTasksPage() {
     setSprintId(sprintFilter && sprintFilter !== "none" ? sprintFilter : "");
     setOwnerId(user?.id ?? "");
     setStatus(initialStatus);
+    setDueDate("");
     setPriority(0);
     setPoints("");
+    setType("feature");
+    setLabelIds([]);
     setCreateErr("");
     setShowCreate(true);
   }
@@ -197,8 +198,10 @@ export default function TeamTasksPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: title.trim(), description, epicId, sprintId: sprintId || null,
-        ownerId: ownerId || undefined, status, priority,
+        ownerId: ownerId || undefined, status, priority, type,
+        labelIds: labelIds.length ? labelIds : undefined,
         points: points.trim() ? Number(points) : 0,
+        dueDate: dueDate || undefined,
       }),
     });
     setCreating(false);
@@ -271,9 +274,15 @@ export default function TeamTasksPage() {
     )));
   }
 
-  function removeTasks(ids: string[]) {
+  async function removeTasks(ids: string[]) {
     const label = ids.length === 1 ? "this task" : `${ids.length} tasks`;
-    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: "Delete tasks",
+      description: `Delete ${label}? This cannot be undone.`,
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) return;
     const idSet = new Set(ids);
     const next = tasks.filter(t => !idSet.has(t.id));
     return mutate(next, () => Promise.all(ids.map(id =>
@@ -291,7 +300,18 @@ export default function TeamTasksPage() {
     if (sprintFilter && sprintFilter !== "none" && t.sprintId !== sprintFilter) return false;
     if (assigneeFilter && t.ownerId !== assigneeFilter) return false;
     if (statusFilter && t.status !== statusFilter) return false;
-    if (needle && !`${t.title} ${t.externalTicketId} ${t.labels.join(" ")}`.toLowerCase().includes(needle)) return false;
+    if (typeFilter && t.type !== typeFilter) return false;
+    if (labelFilter && !t.labels.some(l => l.id === labelFilter)) return false;
+    if (dueFilter) {
+      const diff = dueDiffDays(t.dueDate);
+      if (dueFilter === "has" && diff === null) return false;
+      if (dueFilter === "overdue" && !(diff !== null && diff < 0 && t.status !== "done")) return false;
+      if (dueFilter === "week" && !(diff !== null && diff >= 0 && diff <= 7)) return false;
+    }
+    if (needle) {
+      const hay = `${t.title} ${t.taskKey} ${t.externalTicketId} ${t.labels.map(l => l.name).join(" ")}`.toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
     return true;
   });
 
@@ -306,7 +326,11 @@ export default function TeamTasksPage() {
 
   const canCreate = perms.canWrite;
   const sprintName = (id: string | null) => (id ? sprints.find(s => s.id === id)?.name ?? null : null);
-  const filtersOn = !!(epicFilter || sprintFilter || assigneeFilter || statusFilter || needle);
+  const filtersOn = !!(epicFilter || sprintFilter || assigneeFilter || statusFilter || typeFilter || labelFilter || dueFilter || needle);
+  function clearFilters() {
+    setText(""); setEpicFilter(""); setSprintFilter(""); setAssigneeFilter("");
+    setStatusFilter(""); setTypeFilter(""); setLabelFilter(""); setDueFilter("");
+  }
 
   return (
     <PageShell
@@ -349,21 +373,39 @@ export default function TeamTasksPage() {
             <option value="">Anyone</option>
             {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
           </Select>
+          <Select value={typeFilter} onChange={setTypeFilter}>
+            <option value="">Any type</option>
+            {TYPE_OPTIONS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </Select>
+          <Select value={labelFilter} onChange={setLabelFilter}>
+            <option value="">Any label</option>
+            {labels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </Select>
           <Select value={statusFilter} onChange={setStatusFilter}>
             <option value="">Any status</option>
             {STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </Select>
+          <Select value={dueFilter} onChange={setDueFilter}>
+            {DUE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
           {filtersOn && (
             <button
-              onClick={() => { setText(""); setEpicFilter(""); setSprintFilter(""); setAssigneeFilter(""); setStatusFilter(""); }}
+              onClick={clearFilters}
               className="rounded-md px-2 py-1 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               Clear filters
             </button>
           )}
-          <span className="ml-auto tabular-nums text-muted-foreground">
-            {filtered.length} of {tasks.length}
-          </span>
+          <div className="ml-auto flex items-center gap-2">
+            {view === "list" && (
+              <Select value={groupBy} onChange={v => setGroupBy(v as BacklogGroupBy)}>
+                {GROUP_OPTIONS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+              </Select>
+            )}
+            <span className="tabular-nums text-muted-foreground">
+              {filtered.length} of {tasks.length}
+            </span>
+          </div>
         </div>
       }
     >
@@ -386,6 +428,7 @@ export default function TeamTasksPage() {
           onReorder={reorder}
           onMoveToSprint={moveToSprint}
           onDelete={removeTasks}
+          groupBy={groupBy}
         />
       ) : (
         <div className="flex gap-3 overflow-x-auto py-4">
@@ -423,8 +466,13 @@ export default function TeamTasksPage() {
 
               <ul className="flex-1 space-y-2 px-2 pb-2">
                 {grouped[col.key].map(t => (
-                  <TaskCard key={t.id} task={t} slug={slug} sprintName={sprintName(t.sprintId)} />
+                  <BoardCard key={t.id} task={t} slug={slug} sprintName={sprintName(t.sprintId)} />
                 ))}
+                {grouped[col.key].length === 0 && (
+                  <li className="px-1 py-6 text-center text-xs text-muted-foreground/70">
+                    {filtersOn ? "No matching tasks" : "Nothing here yet"}
+                  </li>
+                )}
                 {canCreate && (
                   <li>
                     <button
@@ -455,6 +503,7 @@ export default function TeamTasksPage() {
         canSubmit={!!title.trim() && !!epicId}
         properties={
           <>
+            <PropertyPill value={type} onChange={setType} options={TYPE_OPTIONS} placeholder="Type" icon={<Shapes size={13} />} />
             <PropertyPill value={status} onChange={setStatus} options={STATUSES} placeholder="Status" icon={<CircleDashed size={13} />} />
             <PropertyPill
               value={String(priority)}
@@ -485,6 +534,12 @@ export default function TeamTasksPage() {
               placeholder="Sprint"
               icon={<Timer size={13} />}
             />
+            <PropertyDate
+              value={dueDate}
+              onChange={setDueDate}
+              label="Due"
+              icon={<CalendarClock size={13} />}
+            />
             <PropertyInput
               value={points}
               onChange={v => setPoints(v.replace(/[^0-9]/g, ""))}
@@ -492,12 +547,14 @@ export default function TeamTasksPage() {
               icon={<Hash size={13} />}
               width="w-24"
             />
+            <LabelMultiSelect labels={labels} selected={labelIds} onChange={setLabelIds} />
           </>
         }
       >
         <DialogTitleInput value={title} onChange={setTitle} placeholder="Task title" onSubmit={createTask} />
         <RichEditor value={description} onChange={setDescription} minHeight={96} placeholder="Add description…" bare />
       </CreateDialog>
+      <ConfirmDialog />
     </PageShell>
   );
 }

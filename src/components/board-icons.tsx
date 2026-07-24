@@ -10,7 +10,7 @@ export function StatusIcon({ status, size = 14, className }: { status: string; s
   if (status === "done") {
     return (
       <svg {...common} aria-hidden>
-        <circle cx="7" cy="7" r="6" className="fill-violet-500" />
+        <circle cx="7" cy="7" r="6" className="fill-[hsl(var(--amber))]" />
         <path d="M4.2 7.2l1.9 1.9 3.7-3.9" fill="none" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );

@@ -13,6 +13,28 @@ import { formatIssueKey } from "@/lib/formatters";
 import { InlineSelect, ISSUE_STATUS_OPTIONS, ISSUE_SEVERITY_OPTIONS } from "@/components/record-fields";
 import { useUser } from "@/components/user-context";
 import { canEditIssues, type Role } from "@/lib/permissions";
+import { TaskRefChip } from "@/components/task-ref-chip";
+import { cn } from "@/lib/utils";
+import { Bug, Inbox, Frown, Ban } from "lucide-react";
+
+// Issue types are their own vocabulary (not task types); map to colourful
+// lucide glyphs locally so the header reads at a glance.
+const ISSUE_TYPE_META: Record<string, { icon: typeof Bug; text: string; bg: string; label: string }> = {
+  bug: { icon: Bug, text: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-950/40", label: "Bug" },
+  request: { icon: Inbox, text: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-950/40", label: "Request" },
+  complaint: { icon: Frown, text: "text-violet-600 dark:text-violet-400", bg: "bg-violet-50 dark:bg-violet-950/40", label: "Complaint" },
+  blocker: { icon: Ban, text: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-950/40", label: "Blocker" },
+};
+
+function IssueTypeIcon({ type, size = 16 }: { type: string; size?: number }) {
+  const meta = ISSUE_TYPE_META[type] ?? ISSUE_TYPE_META.bug;
+  const Icon = meta.icon;
+  return (
+    <span title={meta.label} className={cn("inline-flex h-6 w-6 shrink-0 items-center justify-center rounded", meta.bg)}>
+      <Icon size={size} className={meta.text} />
+    </span>
+  );
+}
 
 interface Comment {
   id: string; authorName: string; authorInitials: string; body: string; createdAt: string;
@@ -103,7 +125,7 @@ export default function IssueDetailPage() {
       title={issue.title}
       subtitle={`${formatIssueKey(issue.id, issue.type)} · Reported by ${issue.reporterName} · ${new Date(issue.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`}
       hint={DETAIL_HINTS.issue}
-      actions={<TypeBadge type={issue.type} />}
+      actions={<span className="flex items-center gap-2"><IssueTypeIcon type={issue.type} /><TypeBadge type={issue.type} /></span>}
       contentClassName="max-w-4xl"
     >
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -140,10 +162,10 @@ export default function IssueDetailPage() {
           </div>
         </div>
         <div className="card-surface p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Linked story</div>
-          <div className="mt-1 text-sm font-semibold">
+          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Linked task</div>
+          <div className="mt-1.5 text-sm font-semibold">
             {issue.linkedStoryId ? (
-              <Link href={`/stories/${issue.linkedStoryId}`} className="text-accent hover:underline">Open story →</Link>
+              <TaskRefChip taskId={issue.linkedStoryId} />
             ) : <span className="text-muted-foreground">Not linked</span>}
           </div>
         </div>

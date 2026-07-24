@@ -67,7 +67,7 @@ export function CreateDialog({
             {context && (
               <>
                 <span className="flex items-center gap-1.5 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-foreground">
-                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] ai-gradient-bg text-[8px] font-bold text-white">
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-primary text-[8px] font-bold text-primary-foreground">
                     {(context.initials ?? context.label.slice(0, 2)).toUpperCase()}
                   </span>
                   {context.label}

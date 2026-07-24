@@ -12,6 +12,7 @@ import {
   CheckSquare, Code, Quote, Link2, Undo2, Redo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PromptDialog } from "@/components/app-dialogs";
 
 /** tiptap-markdown attaches a `markdown` storage bucket it doesn't type. */
 function getMarkdown(ed: Editor): string {
@@ -112,7 +113,7 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card/60 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/20">
+    <div className="overflow-hidden rounded-lg border border-border bg-[hsl(var(--card-solid))] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
       <Toolbar editor={editor} />
       {content}
     </div>
@@ -120,16 +121,27 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
 }
 
 function Toolbar({ editor, bare }: { editor: Editor; bare?: boolean }) {
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+
   const btn = (active: boolean) =>
     cn("flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground",
       active && "bg-muted text-foreground");
 
-  function setLink() {
+  function openLinkDialog() {
     const prev = editor.getAttributes("link").href as string | undefined;
-    const url = window.prompt("Link URL", prev ?? "https://");
-    if (url === null) return;
-    if (url === "") { editor.chain().focus().unsetLink().run(); return; }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+    setLinkUrl(prev ?? "https://");
+    setLinkOpen(true);
+  }
+
+  function applyLink() {
+    const url = linkUrl.trim();
+    if (!url) {
+      editor.chain().focus().unsetLink().run();
+    } else {
+      editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+    }
+    setLinkOpen(false);
   }
 
   const items: { icon: React.ReactNode; title: string; run: () => void; active?: boolean }[] = [
@@ -142,10 +154,11 @@ function Toolbar({ editor, bare }: { editor: Editor; bare?: boolean }) {
     { icon: <CheckSquare size={14} />, title: "Checklist", run: () => editor.chain().focus().toggleTaskList().run(), active: editor.isActive("taskList") },
     { icon: <Quote size={14} />, title: "Quote", run: () => editor.chain().focus().toggleBlockquote().run(), active: editor.isActive("blockquote") },
     { icon: <Code size={14} />, title: "Code", run: () => editor.chain().focus().toggleCode().run(), active: editor.isActive("code") },
-    { icon: <Link2 size={14} />, title: "Link (Ctrl+K)", run: setLink, active: editor.isActive("link") },
+    { icon: <Link2 size={14} />, title: "Link (Ctrl+K)", run: openLinkDialog, active: editor.isActive("link") },
   ];
 
   return (
+    <>
     <div className={cn(
       "flex flex-wrap items-center gap-0.5 px-1.5 py-1",
       bare ? "-mx-1.5 rounded-md bg-muted/40" : "border-b border-border bg-muted/30",
@@ -160,5 +173,19 @@ function Toolbar({ editor, bare }: { editor: Editor; bare?: boolean }) {
       <button type="button" title="Undo" onMouseDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()} className={btn(false)}><Undo2 size={14} /></button>
       <button type="button" title="Redo" onMouseDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()} className={btn(false)}><Redo2 size={14} /></button>
     </div>
+    <PromptDialog
+      open={linkOpen}
+      onClose={() => setLinkOpen(false)}
+      title="Insert link"
+      description="Leave empty to remove the link from selected text."
+      label="URL"
+      value={linkUrl}
+      onChange={setLinkUrl}
+      placeholder="https://"
+      submitLabel="Apply"
+      onSubmit={applyLink}
+      allowEmpty
+    />
+    </>
   );
 }

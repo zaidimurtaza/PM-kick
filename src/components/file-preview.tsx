@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import DOMPurify from "dompurify";
 import {
   File, FileSpreadsheet, FileText, Presentation, Download, X, Loader2, Maximize2,
-  Table2, Braces, FileType,
+  Table2, Braces, FileType, Link2, Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
+import { TaskRefChip } from "@/components/task-ref-chip";
+import type { TaskRef } from "@/lib/types";
 
 export interface FilePreviewItem {
   id: string;
@@ -493,6 +495,68 @@ export function PreviewFullscreenModal({ item, preview, open, onClose }: Preview
   );
 }
 
+/**
+ * Copies the file's content URL to the clipboard with a brief confirmation.
+ */
+function CopyLinkButton({ fileId }: { fileId: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = useCallback(async () => {
+    const url = `${window.location.origin}/api/files/${fileId}/content`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard blocked (insecure context / denied) — leave the label unchanged.
+    }
+  }, [fileId]);
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+    >
+      {copied ? <><Check size={14} className="text-emerald-500" /> Copied</> : <><Link2 size={14} /> Copy link</>}
+    </button>
+  );
+}
+
+/**
+ * Tasks linked to the current file, resolved from the file→tasks endpoint.
+ */
+function LinkedTasks({ fileId }: { fileId: string }) {
+  // Keyed by fileId so switching files derives "loading" (null) without a
+  // synchronous reset in the effect body.
+  const [loaded, setLoaded] = useState<{ file: string; tasks: TaskRef[] } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/files/${fileId}/tasks`)
+      .then(r => (r.ok ? r.json() : { tasks: [] }))
+      .then(d => { if (active) setLoaded({ file: fileId, tasks: d.tasks || [] }); })
+      .catch(() => { if (active) setLoaded({ file: fileId, tasks: [] }); });
+    return () => { active = false; };
+  }, [fileId]);
+
+  const tasks = loaded && loaded.file === fileId ? loaded.tasks : null;
+  if (tasks === null) return null;
+
+  return (
+    <div className="mt-3 border-t border-border/60 pt-3">
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Linked tasks</p>
+      {tasks.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No tasks linked to this file.</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {tasks.map(t => <TaskRefChip key={t.id} refData={t} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface FilePreviewPanelProps {
   item: FilePreviewItem | null;
   onClose: () => void;
@@ -564,7 +628,7 @@ export function FilePreviewPanel({ item, onClose, headerIcon }: FilePreviewPanel
               <X size={16} />
             </button>
           </div>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <a
               href={downloadUrl}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
@@ -578,7 +642,9 @@ export function FilePreviewPanel({ item, onClose, headerIcon }: FilePreviewPanel
             >
               <Maximize2 size={14} /> Expand
             </button>
+            <CopyLinkButton fileId={item.id} />
           </div>
+          <LinkedTasks fileId={item.id} />
         </div>
         <div className="min-h-0 flex-1 overflow-auto bg-muted/15 p-3">
           <FilePreviewBody item={item} preview={preview} />

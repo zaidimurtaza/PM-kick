@@ -11,15 +11,20 @@ import {
 import { Markdown } from "@/components/markdown";
 import { RichEditor } from "@/components/rich-editor";
 import { SprintBacklogPicker } from "@/components/sprint-backlog-picker";
-import { StatusIcon } from "@/components/board-icons";
+import { StatusIcon, PriorityIcon, PRIORITY_LABELS } from "@/components/board-icons";
+import { TaskKeyBadge, TaskTypeIcon, UserAvatar } from "@/components/pm-badges";
+import { DueDateBadge } from "@/components/board-card";
 import { X } from "lucide-react";
 import { teamBasePath } from "@/lib/team-utils";
+import { useConfirm } from "@/components/app-dialogs";
+import type { TaskType } from "@/lib/types";
 
 interface SprintData {
   id: string; name: string; goal: string; status: string; startDate: string; endDate: string;
 }
 interface SprintTask {
-  id: string; title: string; status: string; points: number; ownerName: string; epicTitle: string;
+  id: string; title: string; status: string; points: number; ownerName: string; ownerId: string;
+  epicTitle: string; taskKey: string; type: TaskType; priority: number; dueDate: string | null;
 }
 interface SprintOption { id: string; name: string; status: string }
 
@@ -34,6 +39,7 @@ interface SprintPayload {
 export default function SprintDetailPage() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
   const router = useRouter();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [data, setData] = useState<SprintPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -140,7 +146,13 @@ export default function SprintDetailPage() {
   }
 
   async function removeSprint() {
-    if (!window.confirm("Delete this sprint? Its tasks return to the backlog.")) return;
+    const ok = await confirm({
+      title: "Delete sprint",
+      description: "Delete this sprint? Its tasks return to the backlog.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     const res = await fetch(`/api/teams/${slug}/sprints/${id}`, { method: "DELETE" });
@@ -229,12 +241,22 @@ export default function SprintDetailPage() {
               </li>
             )}
             {tasks.map(t => (
-              <li key={t.id} className="group flex items-center gap-2 py-2">
+              <li key={t.id} className="group flex items-center gap-2.5 py-2">
                 <StatusIcon status={t.status} />
+                <TaskTypeIcon type={t.type} />
+                <TaskKeyBadge taskKey={t.taskKey} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`${teamBasePath(slug)}/tasks/${t.id}`} className="font-medium hover:text-primary">{t.title}</Link>
-                  <p className="text-xs text-muted-foreground">{t.epicTitle} · {t.points} pts · {t.status} · {t.ownerName}</p>
+                  <Link href={`${teamBasePath(slug)}/tasks/${t.id}`} className="text-sm font-medium hover:text-primary">{t.title}</Link>
+                  <p className="truncate text-xs text-muted-foreground">{t.epicTitle}</p>
                 </div>
+                <DueDateBadge dueDate={t.dueDate} status={t.status} className="hidden shrink-0 sm:inline-flex" />
+                <span className="shrink-0" title={`${PRIORITY_LABELS[t.priority] ?? "No priority"} priority`}>
+                  <PriorityIcon priority={t.priority} />
+                </span>
+                {t.points > 0 && (
+                  <span className="hidden shrink-0 rounded-md border border-border px-1.5 text-[11px] tabular-nums text-muted-foreground sm:inline">{t.points} pts</span>
+                )}
+                <UserAvatar name={t.ownerName === "Unassigned" ? null : t.ownerName} userId={t.ownerId} size="xs" />
                 {canManage && (
                   <button
                     onClick={() => removeFromSprint(t.id)}
@@ -331,6 +353,7 @@ export default function SprintDetailPage() {
           <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
       </Modal>
+      <ConfirmDialog />
     </PageShell>
   );
 }

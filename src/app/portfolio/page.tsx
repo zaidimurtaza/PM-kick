@@ -129,7 +129,7 @@ function PortfolioPageInner() {
                 className="card-surface-interactive group block w-full p-5 text-left"
               >
                 <div className="mb-3 flex items-start justify-between gap-2">
-                  <h3 className="text-[15px] font-semibold leading-snug text-foreground group-hover:ai-gradient-text">{p.name}</h3>
+                  <h3 className="text-[15px] font-semibold leading-snug text-foreground group-hover:text-[hsl(var(--amber))]">{p.name}</h3>
                   <HealthBadge color={p.healthColor} />
                 </div>
                 <div className="mb-3 flex items-center gap-2">
@@ -146,13 +146,13 @@ function PortfolioPageInner() {
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted/60">
                   <div
-                    className={`h-full rounded-full transition-all ${p.progress >= 75 ? "bg-gradient-to-r from-emerald-400 to-emerald-600" : p.progress >= 40 ? "bg-gradient-to-r from-amber-400 to-amber-600" : "bg-gradient-to-r from-violet-400/50 to-cyan-400/50"}`}
+                    className={`h-full rounded-full transition-all ${p.progress >= 75 ? "bg-emerald-500" : p.progress >= 40 ? "bg-amber-500" : "bg-[hsl(var(--amber)/0.55)]"}`}
                     style={{ width: `${p.progress}%` }}
                   />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">{p.progress}% stories done</span>
-                  <span className="font-medium ai-gradient-text opacity-0 transition-opacity group-hover:opacity-100">View details</span>
+                  <span className="font-medium text-[hsl(var(--amber))] opacity-0 transition-opacity group-hover:opacity-100">View details</span>
                 </div>
                 {p.dependencyNames.length > 0 && (
                   <div className="mt-2 text-[11px] text-red-600">Blocked by {p.dependencyNames.length} project{p.dependencyNames.length > 1 ? "s" : ""}</div>

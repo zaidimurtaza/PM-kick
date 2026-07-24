@@ -65,7 +65,7 @@ export default function AgentPage() {
       meta={PAGE_META.agent}
       contentClassName="!p-0 flex-1 overflow-hidden"
       footer={
-        <div className="shrink-0 border-t border-border bg-card/60 px-6 py-4 backdrop-blur-xl">
+        <div className="shrink-0 border-t border-border bg-[hsl(var(--card-solid))] px-6 py-4">
           <div className="mx-auto flex max-w-3xl items-center gap-2">
             <Input value={input} onChange={setInput} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); send(); } }} placeholder="Ask or command: “Show blockers” · “Who's over capacity?”" className="flex-1" disabled={sending} />
             <Button onClick={() => send()} disabled={sending || !input.trim()}>Send</Button>
@@ -81,10 +81,10 @@ export default function AgentPage() {
       <div ref={scrollRef} className="flex-1 overflow-auto px-6 py-6">
         {messages.length === 0 ? (
           <div className="flex min-h-[360px] flex-col items-center justify-center">
-            <div className="agent-orb mb-6 flex h-20 w-20 items-center justify-center rounded-2xl ai-gradient-bg">
-              <Bot size={36} className="text-white" />
+            <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-xl bg-[hsl(var(--amber)/0.12)] text-[hsl(var(--amber))]">
+              <Bot size={28} />
             </div>
-            <h2 className="mb-2 text-xl font-semibold ai-gradient-text">What do you need?</h2>
+            <h2 className="mb-2 text-xl font-semibold text-foreground">What do you need?</h2>
             <p className="mb-8 max-w-md text-center text-sm text-muted-foreground">
               Ask about project health, sprint status, blockers, or team capacity. You can also run actions like reassigning stories.
             </p>
@@ -127,7 +127,7 @@ export default function AgentPage() {
                 <div className="chat-assistant relative rounded-2xl px-4 py-3 pl-5">
                   <div className="flex gap-1">
                     {[0, 150, 300].map((d, i) => (
-                      <span key={i} className="h-2 w-2 animate-bounce rounded-full ai-gradient-bg" style={{ animationDelay: `${d}ms` }} />
+                      <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-[hsl(var(--amber))]" style={{ animationDelay: `${d}ms` }} />
                     ))}
                   </div>
                 </div>

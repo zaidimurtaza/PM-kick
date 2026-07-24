@@ -82,8 +82,7 @@ export function OnboardingChecklist() {
   const completed = steps.filter(s => s.done).length;
 
   return (
-    <div className="relative shrink-0 border-b border-violet-500/20 bg-gradient-to-r from-violet-500/8 via-cyan-500/5 to-violet-500/8 px-6 py-2 backdrop-blur-sm">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/40 to-transparent" />
+    <div className="shrink-0 border-b border-border bg-muted/40 px-6 py-2">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">Get started — {completed}/{steps.length} done</p>

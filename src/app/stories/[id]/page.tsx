@@ -17,11 +17,16 @@ interface Comment {
 
 import { InlineSelect, STORY_STATUS_OPTIONS } from "@/components/record-fields";
 import { canEditStories, type Role } from "@/lib/permissions";
+import { TaskKeyBadge, TaskTypeBadge, LabelChip, UserAvatar } from "@/components/pm-badges";
+import { PriorityIcon, PRIORITY_LABELS } from "@/components/board-icons";
+import { Markdown } from "@/components/markdown";
+import type { Label, TaskType } from "@/lib/types";
 
 interface StoryDetail {
   id: string; title: string; points: number; priority: number;
   status: string; ownerId: string; ownerName: string; externalTicketId: string;
   epicTitle: string; projectId: string; projectName: string;
+  taskKey: string; type: TaskType; description: string; labels: Label[];
   comments: Comment[];
 }
 
@@ -86,11 +91,28 @@ export default function StoryDetailPage() {
         { label: story.externalTicketId },
       ]}
       title={story.title}
-      subtitle={`${story.externalTicketId} · ${story.epicTitle}`}
+      subtitle={`${story.taskKey || story.externalTicketId} · ${story.epicTitle}`}
       hint={DETAIL_HINTS.story}
       actions={<StatusBadge status={story.status} />}
       contentClassName="max-w-3xl"
     >
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <TaskTypeBadge type={story.type} showLabel />
+        {story.taskKey && <TaskKeyBadge taskKey={story.taskKey} />}
+        {story.labels?.length > 0 && (
+          <span className="flex flex-wrap items-center gap-1">
+            {story.labels.map(l => <LabelChip key={l.id} label={l} />)}
+          </span>
+        )}
+      </div>
+
+      {story.description?.trim() && (
+        <div className="mb-6 card-surface p-4">
+          <SectionTitle>Description</SectionTitle>
+          <Markdown className="mt-1">{story.description}</Markdown>
+        </div>
+      )}
+
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <InlineSelect label="Status" value={story.status} options={STORY_STATUS_OPTIONS} onChange={v => patchStory({ status: v })} disabled={!editable} />
         <InlineSelect label="Owner" value={story.ownerId} options={users.map(u => ({ value: u.id, label: u.name }))} onChange={v => patchStory({ ownerId: v })} disabled={!editable} />
@@ -99,7 +121,10 @@ export default function StoryDetailPage() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="card-surface p-4">
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Owner</div>
-          <div className="mt-2 text-sm font-semibold">{story.ownerName}</div>
+          <div className="mt-2 flex items-center gap-2">
+            <UserAvatar name={story.ownerName === "Unassigned" ? null : story.ownerName} userId={story.ownerId} size="sm" />
+            <span className="min-w-0 truncate text-sm font-semibold">{story.ownerName}</span>
+          </div>
           <div className="mt-1 text-[11px] text-muted-foreground">Engineer responsible</div>
         </div>
         <div className="card-surface p-4">
@@ -108,9 +133,12 @@ export default function StoryDetailPage() {
           <div className="mt-1 text-[11px] text-muted-foreground">Feeds velocity reports</div>
         </div>
         <div className="card-surface p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Backlog rank</div>
-          <div className="mt-2 text-2xl font-semibold">#{story.priority}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Lower = higher priority</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Priority</div>
+          <div className="mt-2 flex items-center gap-2">
+            <PriorityIcon priority={story.priority} size={18} />
+            <span className="text-sm font-semibold">{PRIORITY_LABELS[story.priority] ?? "No priority"}</span>
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Higher = more urgent</div>
         </div>
         <div className="card-surface p-4">
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Epic</div>

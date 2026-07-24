@@ -119,7 +119,7 @@ export function SprintBacklogPicker({ onClose, slug, sprintId, sprintName, onAdd
                   type="checkbox"
                   checked={selected.has(c.id)}
                   onChange={() => toggle(c.id)}
-                  className="h-3.5 w-3.5 accent-violet-500"
+                  className="h-3.5 w-3.5 accent-[hsl(var(--amber))]"
                 />
                 <StatusIcon status={c.status} />
                 <span className="w-16 shrink-0 truncate font-mono text-[11px] text-muted-foreground">

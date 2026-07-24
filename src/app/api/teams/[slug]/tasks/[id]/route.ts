@@ -1,34 +1,35 @@
 import { NextResponse } from "next/server";
 import {
   withAuth, readJson, badRequest, notFound, forbidden,
-  requireString, optionalString, requireUuid, optionalUuid, optionalNumber, requireEnum,
+  requireString, optionalString, requireUuid, optionalUuid, optionalNumber, requireEnum, requireDate,
 } from "@/lib/api";
 import {
   getStory, getEpic, getUser, getSprint, getComments, updateStory, deleteTask,
   getEpicsByTeam, getSprintsByTeam, getUsers,
+  getTaskLinks, getTaskFiles, getTaskActivity, getChecklist, getWatchers, isWatching,
+  onTaskAssigned, onStatusChanged,
 } from "@/lib/store";
-import type { StoryStatus } from "@/lib/types";
+import type { StoryStatus, TaskType } from "@/lib/types";
 import { teamReadScope, teamWriteScope, assertTaskEditable } from "../../_lib/team-scope";
 
 const STATUSES: readonly StoryStatus[] = ["backlog", "todo", "in_progress", "done"];
-const MAX_LABELS = 12;
+const TYPES: readonly TaskType[] = ["feature", "bug", "chore", "spike", "design", "research"];
+const MAX_LABELS = 24;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Validates the labels array. Free-text tags still need a ceiling, or a client
- * can push an unbounded array into a text[] column.
+ * Validates a label-id array (labels are now real rows, not free text).
  * @param {unknown} value - Raw body value
- * @returns {string[]|undefined} Cleaned labels, or undefined when not supplied
+ * @returns {string[]|undefined} Cleaned label ids, or undefined when not supplied
  */
-function optionalLabels(value: unknown): string[] | undefined {
+function optionalLabelIds(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;
   if (value === null) return [];
-  if (!Array.isArray(value)) throw badRequest("Labels must be a list of strings");
-  const labels = value
-    .map(v => (typeof v === "string" ? v.trim() : ""))
-    .filter(v => v.length > 0);
-  if (labels.length > MAX_LABELS) throw badRequest(`At most ${MAX_LABELS} labels`);
-  if (labels.some(l => l.length > 40)) throw badRequest("Each label must be 40 characters or fewer");
-  return Array.from(new Set(labels));
+  if (!Array.isArray(value)) throw badRequest("labelIds must be a list of ids");
+  const ids = value.filter(v => typeof v === "string" && UUID_RE.test(v)) as string[];
+  if (ids.length !== value.length) throw badRequest("Each label id must be a valid id");
+  if (ids.length > MAX_LABELS) throw badRequest(`At most ${MAX_LABELS} labels`);
+  return Array.from(new Set(ids));
 }
 
 /**
@@ -48,13 +49,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       throw notFound("Task not found");
     }
 
-    const [epic, sprint, rawComments, epics, sprints, members] = await Promise.all([
+    const [epic, sprint, rawComments, epics, sprints, members, links, files, activity, checklist, watchers, watching] = await Promise.all([
       getEpic(task.epicId),
       task.sprintId ? getSprint(task.sprintId) : Promise.resolve(null),
       getComments(user.tenantId, "story", task.id),
       getEpicsByTeam(team.id),
       getSprintsByTeam(team.id),
       getUsers(user.tenantId),
+      getTaskLinks(task.id, user.tenantId),
+      getTaskFiles(task.id, user.tenantId),
+      getTaskActivity(user.tenantId, task.id),
+      getChecklist(user.tenantId, task.id),
+      getWatchers(user.tenantId, task.id),
+      isWatching(user.tenantId, task.id, user.id),
     ]);
     const memberById = new Map(members.map(m => [m.id, m]));
     const comments = rawComments.map(c => ({
@@ -79,6 +86,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
         sprintName: sprint?.name ?? null,
       },
       comments,
+      links,
+      files,
+      activity,
+      checklist,
+      watchers,
+      watching,
       epics: epics.map(e => ({ id: e.id, title: e.title })),
       sprints: sprints.map(s => ({ id: s.id, name: s.name, status: s.status })),
       members: members.map(m => ({ id: m.id, name: m.name })),
@@ -114,7 +127,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
     if (body.points !== undefined) patch.points = optionalNumber(body.points, "Points", 0, 1000) ?? 0;
     if (body.priority !== undefined) patch.priority = optionalNumber(body.priority, "Priority", 0, 4) ?? 0;
     if (body.epicId !== undefined) patch.epicId = requireUuid(body.epicId, "Epic");
-    if (body.labels !== undefined) patch.labels = optionalLabels(body.labels);
+    if (body.type !== undefined) patch.type = requireEnum(body.type, TYPES, "Type");
+    if (body.labelIds !== undefined) patch.labelIds = optionalLabelIds(body.labelIds);
+    // Explicit null clears the due date.
+    if (body.dueDate !== undefined) patch.dueDate = body.dueDate === null || body.dueDate === "" ? null : requireDate(body.dueDate, "Due date");
 
     const fields = Object.keys(patch);
     if (fields.length === 0) throw badRequest("No supported fields to update");
@@ -128,6 +144,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
       throw badRequest(e instanceof Error ? e.message : "Invalid update");
     }
     if (!task) throw notFound("Task not found");
+
+    // Fire notifications for the two changes people care about. Best-effort:
+    // a notification failure must not fail the write the user just made.
+    try {
+      if (patch.ownerId && patch.ownerId !== existing.ownerId) {
+        await onTaskAssigned(user.tenantId, task, patch.ownerId, user.id);
+      }
+      if (patch.status && patch.status !== existing.status) {
+        await onStatusChanged(user.tenantId, task, patch.status, user.id);
+      }
+    } catch (e) {
+      console.error("[notify] task update:", e);
+    }
 
     const [epic, sprint, owner] = await Promise.all([
       getEpic(task.epicId),

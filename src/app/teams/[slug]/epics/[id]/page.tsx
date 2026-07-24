@@ -11,18 +11,29 @@ import {
 import { Markdown } from "@/components/markdown";
 import { RichEditor } from "@/components/rich-editor";
 import { teamBasePath } from "@/lib/team-utils";
+import { useConfirm } from "@/components/app-dialogs";
+import { TaskKeyBadge, TaskTypeIcon, UserAvatar, LabelChip } from "@/components/pm-badges";
+import { StatusIcon } from "@/components/board-icons";
+import { DueDateBadge } from "@/components/board-card";
+import type { Label, TaskType } from "@/lib/types";
 
 interface EpicData {
   title: string; description: string; status: string; lane: string;
   budgetAllocated: number | null; actualSpend: number; remaining: number | null; approvedByName: string | null;
 }
 
+interface EpicTask {
+  id: string; title: string; status: string; ownerName: string; ownerId: string;
+  taskKey: string; type: TaskType; points: number; labels: Label[]; dueDate: string | null;
+}
+
 export default function EpicDetailPage() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
   const router = useRouter();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [data, setData] = useState<{
     epic: EpicData;
-    tasks: { id: string; title: string; status: string; ownerName: string }[];
+    tasks: EpicTask[];
     sprints: { id: string; name: string }[];
     permissions?: { canManage: boolean };
   } | null>(null);
@@ -50,15 +61,27 @@ export default function EpicDetailPage() {
    * explicit decision.
    */
   async function remove(cascade = false) {
-    if (!cascade && !window.confirm("Delete this epic?")) return;
+    if (!cascade) {
+      const ok = await confirm({
+        title: "Delete epic",
+        description: "Delete this epic?",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+      if (!ok) return;
+    }
     setError("");
     const res = await fetch(`/api/teams/${slug}/epics/${id}?cascade=${cascade}`, { method: "DELETE" });
     if (res.ok) { router.push(`${teamBasePath(slug)}/epics`); return; }
     const body = await res.json().catch(() => ({}));
     if (res.status === 409 && !cascade) {
-      if (window.confirm(`${body.error}
-
-Delete the epic AND its tasks?`)) await remove(true);
+      const cascadeOk = await confirm({
+        title: "Epic has tasks",
+        description: `${body.error}\n\nDelete the epic AND its tasks?`,
+        confirmLabel: "Delete all",
+        variant: "danger",
+      });
+      if (cascadeOk) await remove(true);
       return;
     }
     setError(body.error || "Could not delete this epic.");
@@ -110,6 +133,13 @@ Delete the epic AND its tasks?`)) await remove(true);
 
   const { epic, tasks, sprints } = data;
   const canEdit = data.permissions?.canManage ?? false;
+
+  const doneCount = tasks.filter(t => t.status === "done").length;
+  const totalPoints = tasks.reduce((a, t) => a + (t.points || 0), 0);
+  const donePoints = tasks.filter(t => t.status === "done").reduce((a, t) => a + (t.points || 0), 0);
+  const progressPct = totalPoints > 0
+    ? Math.round((donePoints / totalPoints) * 100)
+    : tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
 
   return (
     <PageShell
@@ -166,15 +196,56 @@ Delete the epic AND its tasks?`)) await remove(true);
         </div>
 
         <div>
-          <h3 className="mb-2 text-sm font-medium">Tasks ({tasks.length})</h3>
-          <ul className="divide-y divide-border">
-            {tasks.map(t => (
-              <li key={t.id} className="py-2">
-                <Link href={`${teamBasePath(slug)}/tasks/${t.id}`} className="text-sm font-medium hover:text-primary">{t.title}</Link>
-                <p className="text-xs text-muted-foreground">{t.status} · {t.ownerName}</p>
-              </li>
-            ))}
-          </ul>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-medium">Tasks ({tasks.length})</h3>
+            {tasks.length > 0 && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {doneCount}/{tasks.length} done · {donePoints}/{totalPoints} pts
+              </span>
+            )}
+          </div>
+
+          {tasks.length > 0 && (
+            <div className="mb-3 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${progressPct}%` }} />
+              </div>
+              <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{progressPct}%</span>
+            </div>
+          )}
+
+          {tasks.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
+              No tasks in this epic yet. Create them from the Tasks board.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {tasks.map(t => (
+                <li key={t.id} className="py-2">
+                  <Link
+                    href={`${teamBasePath(slug)}/tasks/${t.id}`}
+                    className="group flex items-center gap-2.5"
+                  >
+                    <StatusIcon status={t.status} />
+                    <TaskTypeIcon type={t.type} />
+                    <TaskKeyBadge taskKey={t.taskKey} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium group-hover:text-primary">{t.title}</span>
+                    <DueDateBadge dueDate={t.dueDate} status={t.status} className="shrink-0" />
+                    {t.labels?.length > 0 && (
+                      <span className="hidden shrink-0 items-center gap-1 md:flex">
+                        {t.labels.slice(0, 3).map(l => <LabelChip key={l.id} label={l} />)}
+                        {t.labels.length > 3 && <span className="text-[11px] text-muted-foreground">+{t.labels.length - 3}</span>}
+                      </span>
+                    )}
+                    {t.points > 0 && (
+                      <span className="shrink-0 rounded-md border border-border px-1.5 text-[11px] tabular-nums text-muted-foreground">{t.points} pts</span>
+                    )}
+                    <UserAvatar name={t.ownerName === "Unassigned" ? null : t.ownerName} userId={t.ownerId} size="xs" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {canEdit && (
@@ -222,6 +293,7 @@ Delete the epic AND its tasks?`)) await remove(true);
           <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
       </Modal>
+      <ConfirmDialog />
     </PageShell>
   );
 }

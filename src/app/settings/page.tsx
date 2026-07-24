@@ -6,6 +6,7 @@ import { PageShell } from "@/components/page-shell";
 import { PAGE_META } from "@/lib/page-meta";
 import { useUser } from "@/components/user-context";
 import { RatesPanel } from "@/components/rates-panel";
+import { LabelsPanel } from "@/components/labels-panel";
 
 interface Tenant { id: string; name: string; plan: string; }
 interface UserRow {
@@ -118,6 +119,8 @@ export default function SettingsPage() {
       </section>
 
       <RatesPanel />
+
+      <LabelsPanel />
 
       <section className="mb-8">
         <SectionTitle action={<Button size="sm" onClick={() => setShowInvite(true)}>+ Invite user</Button>}>Users & roles</SectionTitle>

@@ -7,3 +7,5 @@ export * from "./rbac";
 export * from "./db/org.db.service";
 export * from "./db/work.db.service";
 export * from "./db/support.db.service";
+export * from "./db/pm.db.service";
+export * from "./db/notify.db.service";

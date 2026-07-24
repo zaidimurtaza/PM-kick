@@ -2,16 +2,19 @@ import { NextResponse } from "next/server";
 import {
   withAuth, readJson, notFound,
   requireString, optionalString, requireUuid, optionalUuid, optionalNumber,
-  requireEnum, enumOrUndefined,
+  requireEnum, enumOrUndefined, requireDate,
 } from "@/lib/api";
 import {
   getTasksByTeam, createTask, getEpicsByTeam,
   getSprintsByTeam, getUsers, getStory, updateStory,
+  addWatcher, onTaskAssigned,
 } from "@/lib/store";
-import type { StoryStatus } from "@/lib/types";
+import type { StoryStatus, TaskType } from "@/lib/types";
 import { teamReadScope, teamWriteScope, assertTaskEditable } from "../_lib/team-scope";
 
 const STATUSES: readonly StoryStatus[] = ["backlog", "todo", "in_progress", "done"];
+const TYPES: readonly TaskType[] = ["feature", "bug", "chore", "spike", "design", "research"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Lists the team's tasks in backlog order, with the option lists the board and
@@ -85,6 +88,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const sprintId = optionalUuid(body.sprintId, "Sprint") ?? null;
     const ownerId = optionalUuid(body.ownerId, "Assignee") ?? user.id;
     const status = body.status === undefined ? "todo" : requireEnum(body.status, STATUSES, "Status");
+    const type = body.type === undefined ? "feature" : requireEnum(body.type, TYPES, "Type");
+    const labelIds = Array.isArray(body.labelIds)
+      ? (body.labelIds.filter((v: unknown) => typeof v === "string" && UUID_RE.test(v)) as string[])
+      : undefined;
+    const dueDate = body.dueDate ? requireDate(body.dueDate, "Due date") : null;
 
     const task = await createTask(user.tenantId, {
       title,
@@ -96,7 +104,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       priority: optionalNumber(body.priority, "Priority", 0, 4) ?? 0,
       description: optionalString(body.description, "Description") ?? "",
       status,
+      type,
+      labelIds,
+      createdById: user.id,
+      dueDate,
     });
+    // Creator watches; if they assigned it to someone else, notify that person.
+    try {
+      await addWatcher(user.tenantId, task.id, user.id);
+      if (task.ownerId && task.ownerId !== user.id) {
+        await onTaskAssigned(user.tenantId, task, task.ownerId, user.id);
+      }
+    } catch (e) {
+      console.error("[notify] task create:", e);
+    }
     return NextResponse.json({ task }, { status: 201 });
   });
 }

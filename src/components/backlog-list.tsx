@@ -2,36 +2,25 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { GripVertical, Trash2, Hash, Clock } from "lucide-react";
-import { Avatar, Select } from "@/components/ui";
+import { GripVertical, Trash2, Hash, Clock, Layers } from "lucide-react";
+import { Select } from "@/components/ui";
 import { StatusIcon, PriorityIcon, MetaPill, PRIORITY_LABELS } from "@/components/board-icons";
-import { formatRecordKey } from "@/lib/formatters";
+import { TaskKeyBadge, TaskTypeIcon } from "@/components/pm-badges";
+import { LabelStrip, TaskAssignee, DueDateBadge, type BoardTask } from "@/components/board-card";
 import { teamBasePath } from "@/lib/team-utils";
 import { cn } from "@/lib/utils";
 
-export interface BacklogTask {
-  id: string;
-  title: string;
-  status: string;
-  points: number;
-  priority: number;
-  externalTicketId: string;
-  actualHours: number;
-  sprintId: string | null;
-  ownerId: string;
-  ownerName: string;
-  ownerInitials: string;
-  epicId: string;
-  epicTitle: string;
-  labels: string[];
-  isOwn: boolean;
-}
+/** The backlog row shape is the shared card task shape. */
+export type BacklogTask = BoardTask;
 
 export interface BacklogSprintOption {
   id: string;
   name: string;
   status: string;
 }
+
+/** How the flat list is bucketed for reading. Rank drag is only live in "none". */
+export type BacklogGroupBy = "none" | "status" | "assignee" | "epic";
 
 interface BacklogListProps {
   slug: string;
@@ -45,9 +34,47 @@ interface BacklogListProps {
   onReorder: (dragId: string, beforeId: string | null, afterId: string | null) => void;
   onMoveToSprint: (ids: string[], sprintId: string | null) => void;
   onDelete: (ids: string[]) => void;
+  groupBy?: BacklogGroupBy;
 }
 
 type DropPosition = "above" | "below";
+
+const STATUS_LABEL: Record<string, string> = {
+  backlog: "Backlog", todo: "To do", in_progress: "In progress", done: "Done",
+};
+const STATUS_ORDER = ["in_progress", "todo", "backlog", "done"];
+
+interface Group { key: string; label: string; icon: React.ReactNode; tasks: BacklogTask[] }
+
+/** Buckets the (already ordered) rows into display groups, preserving rank order within each. */
+function buildGroups(tasks: BacklogTask[], groupBy: BacklogGroupBy): Group[] {
+  if (groupBy === "none") return [{ key: "all", label: "", icon: null, tasks }];
+  const map = new Map<string, Group>();
+  for (const t of tasks) {
+    let key: string, label: string, icon: React.ReactNode;
+    if (groupBy === "status") {
+      key = t.status; label = STATUS_LABEL[t.status] ?? t.status; icon = <StatusIcon status={t.status} />;
+    } else if (groupBy === "assignee") {
+      key = t.ownerId || "__none";
+      label = t.ownerId ? t.ownerName : "Unassigned";
+      icon = <TaskAssignee task={t} size="xs" />;
+    } else {
+      key = t.epicId || "__none";
+      label = t.epicTitle || "No epic";
+      icon = <Layers size={13} className="text-muted-foreground" />;
+    }
+    let g = map.get(key);
+    if (!g) { g = { key, label, icon, tasks: [] }; map.set(key, g); }
+    g.tasks.push(t);
+  }
+  const groups = [...map.values()];
+  if (groupBy === "status") {
+    groups.sort((a, b) => STATUS_ORDER.indexOf(a.key) - STATUS_ORDER.indexOf(b.key));
+  } else {
+    groups.sort((a, b) => a.label.localeCompare(b.label));
+  }
+  return groups;
+}
 
 /**
  * The ordered backlog. Rank is the product of dragging, so the row order here
@@ -55,15 +82,19 @@ type DropPosition = "above" | "below";
  * "roughly important" and never "do this one first".
  *
  * Reordering is optimistic in the parent; this component only reports the two
- * neighbours a dragged row landed between.
+ * neighbours a dragged row landed between. Grouping is a read-only lens: rank is
+ * a single global order, so drag is disabled while the list is grouped.
  */
 export function BacklogList({
-  slug, tasks, sprints, canReorder, canPlan, canDelete, onReorder, onMoveToSprint, onDelete,
+  slug, tasks, sprints, canReorder, canPlan, canDelete, onReorder, onMoveToSprint, onDelete, groupBy = "none",
 }: BacklogListProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [overPos, setOverPos] = useState<DropPosition>("above");
+
+  const grouped = groupBy !== "none";
+  const reorderable = canReorder && !grouped;
 
   const sprintById = new Map(sprints.map(s => [s.id, s]));
   const selectedIds = tasks.filter(t => selected.has(t.id)).map(t => t.id);
@@ -114,11 +145,112 @@ export function BacklogList({
 
   if (tasks.length === 0) {
     return (
-      <p className="py-10 text-center text-sm text-muted-foreground">
-        Nothing matches these filters.
-      </p>
+      <div className="flex flex-col items-center justify-center gap-1 py-14 text-center">
+        <p className="text-sm font-medium text-foreground">No tasks match these filters</p>
+        <p className="text-xs text-muted-foreground">Adjust or clear the filters to see more work.</p>
+      </div>
     );
   }
+
+  function renderRow(task: BacklogTask) {
+    const sprint = task.sprintId ? sprintById.get(task.sprintId) : null;
+    const isOver = overId === task.id && dragId !== null && dragId !== task.id;
+    return (
+      <li
+        key={task.id}
+        draggable={reorderable}
+        onDragStart={e => {
+          if (!reorderable) return;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("taskId", task.id);
+          setDragId(task.id);
+        }}
+        onDragEnd={clearDrag}
+        onDragOver={e => {
+          if (!reorderable || !dragId) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          const rect = e.currentTarget.getBoundingClientRect();
+          setOverId(task.id);
+          setOverPos(e.clientY < rect.top + rect.height / 2 ? "above" : "below");
+        }}
+        onDragLeave={() => setOverId(id => (id === task.id ? null : id))}
+        onDrop={e => {
+          if (!reorderable) return;
+          e.preventDefault();
+          handleDrop(task.id, overPos);
+        }}
+        className={cn(
+          "group flex items-center gap-2 px-2 py-2 transition-colors hover:bg-muted/40",
+          dragId === task.id && "opacity-40",
+          isOver && overPos === "above" && "border-t-2 border-t-accent",
+          isOver && overPos === "below" && "border-b-2 border-b-accent",
+          task.isOwn && "border-l-2 border-l-[hsl(var(--amber))]",
+        )}
+      >
+        {reorderable && (
+          <span className="cursor-grab text-muted-foreground/50 active:cursor-grabbing" title="Drag to reorder">
+            <GripVertical size={14} />
+          </span>
+        )}
+        {canPlan && (
+          <input
+            type="checkbox"
+            checked={selected.has(task.id)}
+            onChange={() => toggle(task.id)}
+            aria-label={`Select ${task.title}`}
+            className="h-3.5 w-3.5 shrink-0 accent-[hsl(var(--amber))]"
+          />
+        )}
+
+        <StatusIcon status={task.status} className="shrink-0" />
+        <TaskTypeIcon type={task.type} size={14} className="shrink-0" />
+        <span className="w-16 shrink-0 truncate">
+          <TaskKeyBadge taskKey={task.taskKey} />
+        </span>
+
+        <Link
+          href={`${teamBasePath(slug)}/tasks/${task.id}`}
+          className="min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:text-accent"
+        >
+          {task.title}
+        </Link>
+
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+          <DueDateBadge dueDate={task.dueDate} status={task.status} />
+          <LabelStrip labels={task.labels} max={3} />
+          <MetaPill icon={<Layers size={11} />} title={`Epic: ${task.epicTitle}`}>{task.epicTitle}</MetaPill>
+          <MetaPill title={sprint ? `Sprint: ${sprint.name}` : "Not in a sprint"}>
+            {sprint ? sprint.name : "Backlog"}
+          </MetaPill>
+          {task.points > 0 && (
+            <MetaPill icon={<Hash size={11} />} title={`${task.points} points`}>{task.points}</MetaPill>
+          )}
+          {task.actualHours > 0 && (
+            <MetaPill icon={<Clock size={11} />} title={`${task.actualHours}h logged`}>{task.actualHours}h</MetaPill>
+          )}
+        </div>
+
+        <span title={PRIORITY_LABELS[task.priority] ?? "No priority"} className="shrink-0">
+          <PriorityIcon priority={task.priority} />
+        </span>
+        <span className="shrink-0"><TaskAssignee task={task} /></span>
+
+        {canDelete(task) && (
+          <button
+            onClick={() => onDelete([task.id])}
+            title="Delete task"
+            aria-label={`Delete ${task.title}`}
+            className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-500 focus:opacity-100 group-hover:opacity-100"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+      </li>
+    );
+  }
+
+  const groups = buildGroups(tasks, groupBy);
 
   return (
     <div className="py-2">
@@ -130,7 +262,7 @@ export function BacklogList({
               checked={allSelected}
               onChange={toggleAll}
               aria-label="Select all visible tasks"
-              className="h-3.5 w-3.5 accent-violet-500"
+              className="h-3.5 w-3.5 accent-[hsl(var(--amber))]"
             />
             {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Select all"}
           </label>
@@ -167,112 +299,32 @@ export function BacklogList({
               </button>
             </>
           )}
+          {grouped && selectedIds.length === 0 && (
+            <span className="ml-auto text-muted-foreground/80">Grouped view — drag to rank in the ungrouped list</span>
+          )}
         </div>
       )}
 
-      <ul className="divide-y divide-border/60">
-        {tasks.map(task => {
-          const sprint = task.sprintId ? sprintById.get(task.sprintId) : null;
-          const isOver = overId === task.id && dragId !== null && dragId !== task.id;
-          return (
-            <li
-              key={task.id}
-              draggable={canReorder}
-              onDragStart={e => {
-                if (!canReorder) return;
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("taskId", task.id);
-                setDragId(task.id);
-              }}
-              onDragEnd={clearDrag}
-              onDragOver={e => {
-                if (!canReorder || !dragId) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                const rect = e.currentTarget.getBoundingClientRect();
-                setOverId(task.id);
-                setOverPos(e.clientY < rect.top + rect.height / 2 ? "above" : "below");
-              }}
-              onDragLeave={() => setOverId(id => (id === task.id ? null : id))}
-              onDrop={e => {
-                if (!canReorder) return;
-                e.preventDefault();
-                handleDrop(task.id, overPos);
-              }}
-              className={cn(
-                "group flex items-center gap-2 px-2 py-2 transition-colors hover:bg-muted/40",
-                dragId === task.id && "opacity-40",
-                isOver && overPos === "above" && "border-t-2 border-t-accent",
-                isOver && overPos === "below" && "border-b-2 border-b-accent",
-                task.isOwn && "border-l-2 border-l-violet-500",
-              )}
-            >
-              {canReorder && (
-                <span className="cursor-grab text-muted-foreground/50 active:cursor-grabbing" title="Drag to reorder">
-                  <GripVertical size={14} />
-                </span>
-              )}
-              {canPlan && (
-                <input
-                  type="checkbox"
-                  checked={selected.has(task.id)}
-                  onChange={() => toggle(task.id)}
-                  aria-label={`Select ${task.title}`}
-                  className="h-3.5 w-3.5 shrink-0 accent-violet-500"
-                />
-              )}
-
-              <StatusIcon status={task.status} className="shrink-0" />
-              <span className="w-16 shrink-0 truncate font-mono text-[11px] text-muted-foreground">
-                {task.externalTicketId || formatRecordKey(task.id)}
-              </span>
-
-              <Link
-                href={`${teamBasePath(slug)}/tasks/${task.id}`}
-                className="min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:text-accent"
-              >
-                {task.title}
-              </Link>
-
-              <div className="hidden shrink-0 items-center gap-1.5 md:flex">
-                {task.labels.slice(0, 3).map(label => (
-                  <span key={label} className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    {label}
-                  </span>
-                ))}
-                <MetaPill title={`Epic: ${task.epicTitle}`}>{task.epicTitle}</MetaPill>
-                <MetaPill title={sprint ? `Sprint: ${sprint.name}` : "Not in a sprint"}>
-                  {sprint ? sprint.name : "Backlog"}
-                </MetaPill>
-                {task.points > 0 && (
-                  <MetaPill icon={<Hash size={11} />} title={`${task.points} points`}>{task.points}</MetaPill>
-                )}
-                {task.actualHours > 0 && (
-                  <MetaPill icon={<Clock size={11} />} title={`${task.actualHours}h logged`}>{task.actualHours}h</MetaPill>
-                )}
+      {grouped ? (
+        <div className="space-y-4">
+          {groups.map(g => (
+            <div key={g.key}>
+              <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                {g.icon}
+                <span className="text-foreground">{g.label}</span>
+                <span className="tabular-nums">{g.tasks.length}</span>
               </div>
-
-              <span title={PRIORITY_LABELS[task.priority] ?? "No priority"} className="shrink-0">
-                <PriorityIcon priority={task.priority} />
-              </span>
-              <span title={task.ownerName} className="shrink-0">
-                <Avatar initials={task.ownerInitials || "?"} size="sm" />
-              </span>
-
-              {canDelete(task) && (
-                <button
-                  onClick={() => onDelete([task.id])}
-                  title="Delete task"
-                  aria-label={`Delete ${task.title}`}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-500 focus:opacity-100 group-hover:opacity-100"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              <ul className="divide-y divide-border/60">
+                {g.tasks.map(renderRow)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ul className="divide-y divide-border/60">
+          {groups[0]!.tasks.map(renderRow)}
+        </ul>
+      )}
     </div>
   );
 }

@@ -59,18 +59,17 @@ export function PageShell({
       )}
 
       {!fullBleed && guideOpen && (
-        <div className="relative shrink-0 border-b border-border bg-gradient-to-r from-violet-500/5 via-transparent to-cyan-500/5 px-6 py-2 backdrop-blur-sm">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-violet-500/20 via-cyan-500/20 to-violet-500/20" />
+        <div className="shrink-0 border-b border-border bg-muted/40 px-6 py-3">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <Lightbulb size={15} className="shrink-0 text-violet-500" />
+                <Lightbulb size={15} className="shrink-0 text-[hsl(var(--amber))]" />
                 {meta.guide}
               </div>
               <ol className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
                 {meta.steps.map((step, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ai-gradient-bg text-[10px] font-bold text-white">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--amber)/0.15)] text-[10px] font-semibold text-[hsl(var(--amber))]">
                       {i + 1}
                     </span>
                     {step}
@@ -93,12 +92,12 @@ export function PageShell({
       )}
 
       {kpis && kpis.length > 0 && (
-        <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-border bg-card/30 px-6 py-3 backdrop-blur-sm lg:grid-cols-4">
+        <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-border bg-muted/30 px-6 py-3 lg:grid-cols-4">
           {kpis.map((kpi, i) => {
             const inner = (
-              <div className="kpi-glow ai-gradient-border rounded-xl px-4 py-3 transition-all hover:shadow-[var(--glow-accent)]">
+              <div className="kpi-tile px-4 py-3">
                 <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kpi.label}</div>
-                <div className={cn("mt-0.5 text-xl font-semibold tabular-nums", kpi.color || "ai-gradient-text")}>{kpi.value}</div>
+                <div className={cn("mt-0.5 text-xl font-semibold tabular-nums text-foreground", kpi.color)}>{kpi.value}</div>
                 {kpi.hint && <div className="mt-0.5 text-[11px] text-muted-foreground">{kpi.hint}</div>}
               </div>
             );
@@ -132,7 +131,7 @@ export function TabBar({ tabs, active, onChange, descriptions }: {
   descriptions?: Record<string, string>;
 }) {
   return (
-    <div className="border-b border-border bg-card/40 backdrop-blur-sm">
+    <div className="border-b border-border bg-muted/30">
       <div className="flex gap-1 px-6 pt-2">
         {tabs.map(tab => (
           <button
@@ -141,7 +140,7 @@ export function TabBar({ tabs, active, onChange, descriptions }: {
             className={cn(
               "flex items-center gap-2 rounded-t-lg border border-b-0 px-4 py-2.5 text-sm font-medium transition-all",
               active === tab.key
-                ? "border-border bg-background text-foreground shadow-[var(--glow-accent)]"
+                ? "border-border bg-[hsl(var(--card-solid))] text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
@@ -149,7 +148,7 @@ export function TabBar({ tabs, active, onChange, descriptions }: {
             {tab.count !== undefined && (
               <span className={cn(
                 "rounded-md px-1.5 py-0.5 text-xs font-medium",
-                active === tab.key ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                active === tab.key ? "bg-[hsl(var(--amber)/0.12)] text-[hsl(var(--amber))]" : "bg-muted text-muted-foreground"
               )}>{tab.count}</span>
             )}
           </button>

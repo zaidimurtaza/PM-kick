@@ -10,6 +10,12 @@ export type IssueSeverity = "low" | "medium" | "high" | "critical";
 export type IssueStatus = "open" | "in_progress" | "resolved" | "closed";
 export type StoryStatus = "backlog" | "todo" | "in_progress" | "done";
 export type TaskStatus = StoryStatus;
+export type TaskType = "feature" | "bug" | "chore" | "spike" | "design" | "research";
+export type TaskLinkType = "relates_to" | "blocks" | "duplicates";
+/** Fixed palette shared by label chips and type/status glyphs. */
+export type LabelColor =
+  | "amber" | "blue" | "green" | "red" | "violet"
+  | "cyan" | "pink" | "orange" | "teal" | "slate";
 export type EpicStatus = "planned" | "active" | "done";
 export type SprintStatus = "planned" | "active" | "completed";
 export type ProjectStatus = "active" | "completed" | "on_hold" | "planning";
@@ -82,21 +88,91 @@ export interface Story {
   teamId: string;
   epicId: string;
   sprintId: string | null;
+  /** Human-readable key, e.g. ENG-142. */
+  taskKey: string;
+  taskNumber: number;
+  type: TaskType;
   title: string;
   description: string;
   points: number;
   priority: number;
   /** Manual backlog position. Fractional so a drag rewrites one row, not the column. */
   rank: number;
-  labels: string[];
+  /** Colour labels attached to this task (from the labels table). */
+  labels: Label[];
   status: StoryStatus;
   ownerId: string;
+  createdById: string;
+  dueDate: string | null;
   externalTicketId: string;
   actualHours: number;
   actualCost: number;
 }
 
 export type Task = Story;
+
+export type NotificationType = "assigned" | "mentioned" | "commented" | "status_changed" | "linked";
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  actorName: string;
+  body: string;
+  taskId: string | null;
+  taskKey: string | null;
+  taskTitle: string | null;
+  teamSlug: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  taskId: string;
+  body: string;
+  done: boolean;
+  position: number;
+}
+
+export interface Watcher {
+  userId: string;
+  name: string;
+}
+
+export interface Label {
+  id: string;
+  tenantId: string;
+  name: string;
+  color: LabelColor;
+}
+
+/** A task link resolved for display — the "other" task plus the relation. */
+export interface TaskLinkRef {
+  linkId: string;
+  type: TaskLinkType;
+  /** Direction relative to the task being viewed. */
+  direction: "outward" | "inward";
+  task: TaskRef;
+}
+
+/** Minimal task descriptor for reference badges / link lists. */
+export interface TaskRef {
+  id: string;
+  taskKey: string;
+  title: string;
+  status: StoryStatus;
+  type: TaskType;
+  teamSlug: string;
+}
+
+export interface TaskFileRef {
+  id: string;
+  fileNodeId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  projectId: string | null;
+}
 
 export interface Sprint {
   id: string;

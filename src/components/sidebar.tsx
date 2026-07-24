@@ -5,11 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bot, LayoutDashboard, Receipt, LayoutGrid, BarChart3, Users, Settings,
-  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban,
+  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban, Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUser } from "./user-context";
 import { ThemeSelector } from "@/components/theme-selector";
+import { PromptDialog } from "@/components/app-dialogs";
 import { teamBasePath, TEAM_NAV_ITEMS } from "@/lib/team-utils";
 import { canSeeNav, type Role } from "@/lib/permissions";
 
@@ -20,6 +21,7 @@ interface TeamRow { id: string; name: string; slug: string }
 // product as simple as possible — they remain reachable by direct URL.
 const GLOBAL_LINKS = [
   { href: "/", label: "Agent", icon: Bot, key: "agent" },
+  { href: "/my-work", label: "My Work", icon: Inbox, key: "my-work" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" },
   { href: "/portfolio", label: "Portfolio", icon: LayoutGrid, key: "portfolio" },
   { href: "/financials", label: "Financials", icon: Receipt, key: "financials" },
@@ -49,6 +51,9 @@ export function Sidebar() {
   const { user } = useUser();
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [teamDialogOpen, setTeamDialogOpen] = useState(false);
+  const [teamName, setTeamName] = useState("");
+  const [creatingTeam, setCreatingTeam] = useState(false);
 
   useEffect(() => {
     fetch("/api/teams")
@@ -68,10 +73,27 @@ export function Sidebar() {
 
   const isAdmin = user?.role === "admin" || user?.role === "pm";
 
+  async function createTeam() {
+    const name = teamName.trim();
+    if (!name || creatingTeam) return;
+    setCreatingTeam(true);
+    await fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const res = await fetch("/api/teams");
+    const d = await res.json();
+    setTeams(d.teams || []);
+    setCreatingTeam(false);
+    setTeamName("");
+    setTeamDialogOpen(false);
+  }
+
   return (
     <aside className="flex h-full w-[220px] shrink-0 flex-col bg-[hsl(var(--sidebar-bg))] text-[hsl(var(--sidebar-fg))]">
       <div className="flex h-11 items-center px-3">
-        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground">
+        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[hsl(var(--amber))] text-[10px] font-bold text-[hsl(var(--amber-foreground))]">
           P
         </div>
         <span className="ml-2 text-[13px] font-semibold tracking-tight">Pulse</span>
@@ -97,7 +119,7 @@ export function Sidebar() {
           ))}
         </ul>
 
-        <p className="mb-1 mt-4 px-2 text-[10px] font-medium uppercase tracking-wider text-[hsl(var(--sidebar-section))]">
+        <p className="mb-1 mt-4 px-2 font-mono-ui text-[10px] font-semibold uppercase tracking-[0.12em] text-[hsl(var(--sidebar-section))]">
           Teams
         </p>
         <ul className="space-y-0.5">
@@ -149,18 +171,7 @@ export function Sidebar() {
         {isAdmin && (
           <button
             type="button"
-            onClick={async () => {
-              const name = prompt("Team name");
-              if (!name?.trim()) return;
-              await fetch("/api/teams", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: name.trim() }),
-              });
-              const res = await fetch("/api/teams");
-              const d = await res.json();
-              setTeams(d.teams || []);
-            }}
+            onClick={() => { setTeamName(""); setTeamDialogOpen(true); }}
             className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1 text-[12px] text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-[hsl(var(--sidebar-hover))] hover:text-[hsl(var(--sidebar-fg))]"
           >
             <Plus size={13} /> Add team
@@ -204,6 +215,19 @@ export function Sidebar() {
           </div>
         </div>
       )}
+      <PromptDialog
+        open={teamDialogOpen}
+        onClose={() => { if (!creatingTeam) setTeamDialogOpen(false); }}
+        title="Add team"
+        description="Create a new team workspace for projects and tasks."
+        label="Team name"
+        value={teamName}
+        onChange={setTeamName}
+        placeholder="e.g. Engineering"
+        submitLabel="Create team"
+        onSubmit={createTeam}
+        submitting={creatingTeam}
+      />
     </aside>
   );
 }

@@ -22,6 +22,17 @@ export const PAGE_META: Record<string, PageMeta> = {
       "Click any result card to jump to the source record",
     ],
   },
+  "my-work": {
+    title: "My Work",
+    subtitle: "Everything assigned to you, due-date first",
+    guide: "Your personal queue across every team. Open tasks assigned to you, grouped by when they're due so the most urgent work is on top.",
+    steps: [
+      "Overdue and Today need attention first",
+      "Each row shows status, type, priority, and points",
+      "Click any task to open it in its team",
+    ],
+    hint: "Assigned to you and not yet done · newest work appears as it's assigned",
+  },
   dashboard: {
     title: "Dashboard",
     subtitle: "Overview across teams and projects",

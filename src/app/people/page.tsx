@@ -7,6 +7,7 @@ import { PageShell } from "@/components/page-shell";
 import { LoadingState, AccessDenied, Button, Input, Select } from "@/components/ui";
 import { PAGE_META } from "@/lib/page-meta";
 import { useUser } from "@/components/user-context";
+import { useConfirm } from "@/components/app-dialogs";
 
 interface PersonRow {
   id: string; name: string; role: string; team: string;
@@ -19,6 +20,7 @@ interface TeamOption { id: string; name: string; slug: string }
 
 export default function PeoplePage() {
   const { user } = useUser();
+  const { confirm, ConfirmDialog } = useConfirm();
   const isAdmin = user?.orgRole === "org_admin" || user?.role === "admin";
 
   const [rows, setRows] = useState<PersonRow[]>([]);
@@ -126,7 +128,13 @@ export default function PeoplePage() {
    * @param {string} inviteEmail - Address, for the confirmation prompt
    */
   async function revokeInvite(id: string, inviteEmail: string) {
-    if (!window.confirm(`Revoke the invitation for ${inviteEmail}? Their link will stop working.`)) return;
+    const ok = await confirm({
+      title: "Revoke invitation",
+      description: `Revoke the invitation for ${inviteEmail}? Their link will stop working.`,
+      confirmLabel: "Revoke",
+      variant: "danger",
+    });
+    if (!ok) return;
     setRevokingId(id);
     setInviteErr("");
     setInviteMsg("");
@@ -146,6 +154,7 @@ export default function PeoplePage() {
   if (forbidden) return <AccessDenied />;
 
   return (
+    <>
     <PageShell meta={PAGE_META.people}>
       {isAdmin && (
         <section className="mb-6 mt-4 rounded-xl border border-border bg-card p-5">
@@ -244,5 +253,7 @@ export default function PeoplePage() {
         ))}
       </div>
     </PageShell>
+    <ConfirmDialog />
+    </>
   );
 }

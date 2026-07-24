@@ -20,11 +20,11 @@ export function PlanContextBar({ variant, teamSlug }: { variant: "portfolio" | "
 
     return (
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 glass-panel rounded-xl px-4 py-3 text-sm shadow-[var(--glow-accent)]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-[hsl(var(--card-solid))] px-4 py-3 text-sm shadow-[var(--card-shadow)]">
 
         <p className="text-muted-foreground">
 
-          <span className="font-medium ai-gradient-text">Portfolio</span> = health & progress on every project.
+          <span className="font-medium text-[hsl(var(--amber))]">Portfolio</span> = health & progress on every project.
 
           <span className="mx-1.5 text-border">·</span>
 
@@ -34,7 +34,7 @@ export function PlanContextBar({ variant, teamSlug }: { variant: "portfolio" | "
 
         {teamProjectsHref && (
 
-          <Link href={teamProjectsHref} className="inline-flex shrink-0 items-center gap-1.5 font-medium ai-gradient-text hover:opacity-80">
+          <Link href={teamProjectsHref} className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[hsl(var(--amber))] hover:opacity-80">
 
             Team projects <ArrowLeftRight size={14} />
 
@@ -52,7 +52,7 @@ export function PlanContextBar({ variant, teamSlug }: { variant: "portfolio" | "
 
   return (
 
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 glass-panel rounded-xl px-4 py-3 text-sm shadow-[var(--glow-accent)]">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-[hsl(var(--card-solid))] px-4 py-3 text-sm shadow-[var(--card-shadow)]">
 
       <p className="text-muted-foreground">
 
@@ -60,11 +60,11 @@ export function PlanContextBar({ variant, teamSlug }: { variant: "portfolio" | "
 
         <span className="mx-1.5 text-border">·</span>
 
-        For green/amber/red health across all teams, open <span className="font-medium ai-gradient-text">Portfolio</span>.
+        For green/amber/red health across all teams, open <span className="font-medium text-[hsl(var(--amber))]">Portfolio</span>.
 
       </p>
 
-      <Link href="/portfolio" className="inline-flex shrink-0 items-center gap-1.5 font-medium ai-gradient-text hover:opacity-80">
+      <Link href="/portfolio" className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[hsl(var(--amber))] hover:opacity-80">
 
         See Portfolio <ArrowLeftRight size={14} />
 

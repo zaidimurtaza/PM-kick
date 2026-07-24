@@ -23,7 +23,7 @@ export function LoadingState() {
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="flex items-center gap-3 text-sm text-muted-foreground">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-500/30 border-t-cyan-400" />
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-muted border-t-[hsl(var(--amber))]" />
         Loading...
       </div>
     </div>
@@ -51,8 +51,7 @@ export function PageHeader({ title, subtitle, children, breadcrumb }: {
   title: string; subtitle?: string; children?: React.ReactNode; breadcrumb?: { label: string; href?: string }[];
 }) {
   return (
-    <div className="relative shrink-0 border-b border-border bg-card/60 px-6 py-3 backdrop-blur-xl">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/40 to-transparent" />
+    <div className="shrink-0 border-b border-border bg-[hsl(var(--card-solid))] px-6 py-3">
       {breadcrumb && breadcrumb.length > 0 && (
         <nav className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           {breadcrumb.map((item, i) => (
@@ -119,7 +118,7 @@ export function Tabs({ tabs, active, onChange }: {
 
 export function FilterBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card/60 px-6 py-3">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-[hsl(var(--card-solid))] px-6 py-3">
       {children}
     </div>
   );
@@ -175,9 +174,9 @@ export function Button({ children, onClick, variant = "primary", size = "md", di
 
 export function StatCard({ label, value, color }: { label: string; value: string | number; color?: string }) {
   return (
-    <div className="card-surface kpi-glow p-4">
+    <div className="kpi-tile p-4">
       <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className={cn("mt-1 text-2xl font-semibold tabular-nums", color || "ai-gradient-text")}>{value}</div>
+      <div className={cn("mt-1 text-2xl font-semibold tabular-nums text-foreground", color)}>{value}</div>
     </div>
   );
 }
@@ -238,7 +237,7 @@ export function Avatar({ initials, size = "sm", color }: { initials: string; siz
   const sizes = { sm: "h-7 w-7 text-[10px]", md: "h-8 w-8 text-xs", lg: "h-10 w-10 text-sm" };
   return (
     <span
-      className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold text-white shadow-[var(--glow-accent)]", sizes[size], !color && "ai-gradient-bg")}
+      className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold text-primary-foreground", sizes[size], !color && "bg-primary")}
       style={color ? { background: color } : undefined}
     >
       {initials}
@@ -289,7 +288,7 @@ export function Modal({ open, onClose, title, children, size = "md" }: {
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="pointer-events-none relative flex min-h-full items-center justify-center p-4 sm:p-8">
-        <div className={cn("pointer-events-auto relative w-full ai-gradient-border p-6", width)}>
+        <div className={cn("pointer-events-auto relative w-full rounded-xl border border-border bg-[hsl(var(--card-solid))] p-6 shadow-xl", width)}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold text-foreground">{title}</h2>
             <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:bg-muted">
@@ -354,7 +353,7 @@ export function Label({ children }: { children: React.ReactNode }) {
  * @param {string} [type] - Native input type
  * @param {string} [autoComplete] - Native autocomplete token (e.g. "current-password")
  */
-export function Input({ value, onChange, placeholder, className, onKeyDown, disabled, type = "text", autoComplete, inputMode, name, min, step }: {
+export function Input({ value, onChange, placeholder, className, onKeyDown, disabled, type = "text", autoComplete, inputMode, name, min, step, autoFocus }: {
   value: string; onChange: (v: string) => void; placeholder?: string; className?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; disabled?: boolean;
   type?: "text" | "password" | "email" | "number" | "tel" | "url" | "search";
@@ -363,6 +362,7 @@ export function Input({ value, onChange, placeholder, className, onKeyDown, disa
   name?: string;
   min?: number;
   step?: number;
+  autoFocus?: boolean;
 }) {
   return (
     <input
@@ -372,13 +372,14 @@ export function Input({ value, onChange, placeholder, className, onKeyDown, disa
       name={name}
       min={min}
       step={step}
+      autoFocus={autoFocus}
       value={value}
       onChange={e => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       disabled={disabled}
       placeholder={placeholder}
       className={cn(
-        "w-full rounded-lg border border-border bg-card/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground input-glow focus:outline-none disabled:opacity-50 backdrop-blur-sm",
+        "w-full rounded-lg border border-border bg-[hsl(var(--card-solid))] px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 disabled:opacity-50",
         className
       )}
     />
@@ -394,7 +395,7 @@ export function Textarea({ value, onChange, rows = 4, placeholder }: {
       onChange={e => onChange(e.target.value)}
       rows={rows}
       placeholder={placeholder}
-      className="w-full rounded-lg border border-border bg-card/80 px-3 py-2 text-sm input-glow focus:outline-none backdrop-blur-sm"
+      className="w-full rounded-lg border border-border bg-[hsl(var(--card-solid))] px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
     />
   );
 }

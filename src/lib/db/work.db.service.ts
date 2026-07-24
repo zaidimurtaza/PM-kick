@@ -1,7 +1,7 @@
 import { dbOne, dbQuery, withTransaction, type DbExecutor } from "./query";
 import type {
   Epic, EpicStatus, HealthColor, Lane, Project, ProjectStatus,
-  Sprint, SprintItem, SprintStatus, Story, StoryStatus, Team, TeamRole,
+  Sprint, SprintItem, SprintStatus, Story, StoryStatus, TaskType, Team, TeamRole,
 } from "../types";
 import { slugify } from "./org.db.service";
 
@@ -43,6 +43,20 @@ function mapEpic(r: Record<string, unknown>): Epic {
   };
 }
 
+/**
+ * Correlated subquery yielding a task's colour labels as JSON. Appended to task
+ * SELECTs so a list load doesn't N+1 for labels. Assumes the tasks table is
+ * aliased `t`.
+ */
+const LABELS_JSON = `COALESCE((
+  SELECT json_agg(json_build_object('id', l.id, 'tenantId', l.organization_id, 'name', l.name, 'color', l.color) ORDER BY l.name)
+  FROM task_labels tl JOIN labels l ON l.id = tl.label_id
+  WHERE tl.task_id = t.id
+), '[]'::json) AS labels_json`;
+
+/** Full task read with labels. Use in place of `SELECT * FROM tasks`. */
+const TASK_SELECT = `SELECT t.*, ${LABELS_JSON} FROM tasks t`;
+
 function mapTask(r: Record<string, unknown>): Story {
   return {
     id: r.id as string,
@@ -50,14 +64,21 @@ function mapTask(r: Record<string, unknown>): Story {
     teamId: r.team_id as string,
     epicId: r.epic_id as string,
     sprintId: (r.sprint_id as string) ?? null,
+    taskKey: (r.task_key as string) ?? "",
+    taskNumber: Number(r.task_number ?? 0),
+    type: (r.type as Story["type"]) ?? "feature",
     title: r.title as string,
     description: (r.description as string) ?? "",
     points: Number(r.points),
     priority: Number(r.priority),
     rank: Number(r.rank ?? 0),
-    labels: (r.labels as string[]) ?? [],
+    // labels_json is present on TASK_SELECT reads; RETURNING * rows omit it, so
+    // mutations re-read via getStory to hydrate labels.
+    labels: (r.labels_json as Story["labels"]) ?? [],
     status: r.status as StoryStatus,
     ownerId: (r.owner_id as string) ?? "",
+    createdById: (r.created_by as string) ?? "",
+    dueDate: r.due_date ? String(r.due_date).slice(0, 10) : null,
     externalTicketId: (r.external_ticket_id as string) ?? "",
     actualHours: Number(r.actual_hours),
     actualCost: Number(r.actual_cost),
@@ -378,7 +399,7 @@ export async function getTasksByTeam(teamId: string, opts?: {
   }
   if (opts?.status) { params.push(opts.status); clauses.push(`status = $${params.length}`); }
   const rows = await dbQuery(
-    `SELECT * FROM tasks WHERE ${clauses.join(" AND ")} ORDER BY rank ASC, created_at ASC`,
+    `${TASK_SELECT} WHERE ${clauses.join(" AND ")} ORDER BY rank ASC, created_at ASC`,
     params,
   );
   return rows.map(r => mapTask(r));
@@ -386,19 +407,28 @@ export async function getTasksByTeam(teamId: string, opts?: {
 
 /** Tasks in org. */
 export async function getStoriesByTenant(orgId: string): Promise<Story[]> {
-  const rows = await dbQuery("SELECT * FROM tasks WHERE organization_id = $1", [orgId]);
+  const rows = await dbQuery(`${TASK_SELECT} WHERE organization_id = $1`, [orgId]);
   return rows.map(r => mapTask(r));
 }
 
 /** Tasks by epic. */
 export async function getStoriesByEpic(epicId: string): Promise<Story[]> {
-  const rows = await dbQuery("SELECT * FROM tasks WHERE epic_id = $1", [epicId]);
+  const rows = await dbQuery(`${TASK_SELECT} WHERE epic_id = $1`, [epicId]);
   return rows.map(r => mapTask(r));
 }
 
 /** Gets task/story. */
 export async function getStory(id: string): Promise<Story | null> {
-  const row = await dbOne("SELECT * FROM tasks WHERE id = $1", [id]);
+  const row = await dbOne(`${TASK_SELECT} WHERE t.id = $1`, [id]);
+  return row ? mapTask(row) : null;
+}
+
+/** Gets a task by its human key (ENG-142), org-scoped. */
+export async function getStoryByKey(orgId: string, key: string): Promise<Story | null> {
+  const row = await dbOne(
+    `${TASK_SELECT} WHERE t.organization_id = $1 AND UPPER(t.task_key) = UPPER($2)`,
+    [orgId, key],
+  );
   return row ? mapTask(row) : null;
 }
 
@@ -415,6 +445,30 @@ async function assertOwnerInOrg(orgId: string, ownerId: string | null | undefine
     [orgId, ownerId],
   );
   if (!member) throw new Error("Owner is not a member of this organization");
+}
+
+/**
+ * Replaces a task's labels with the given set, validating every label belongs to
+ * the org. Runs inside the caller's transaction.
+ * @param {string[]} labelIds - Full desired set (empty clears all)
+ */
+async function setTaskLabelsTx(tx: DbExecutor, orgId: string, taskId: string, labelIds: string[]): Promise<void> {
+  const unique = [...new Set(labelIds)];
+  if (unique.length) {
+    const valid = await dbQuery<{ id: string }>(
+      "SELECT id FROM labels WHERE organization_id = $1 AND id = ANY($2::uuid[])",
+      [orgId, unique], tx,
+    );
+    if (valid.length !== unique.length) throw new Error("One or more labels are not in this organization");
+  }
+  await dbQuery("DELETE FROM task_labels WHERE task_id = $1", [taskId], tx);
+  if (unique.length) {
+    await dbQuery(
+      `INSERT INTO task_labels (task_id, label_id)
+       SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
+      [taskId, unique], tx,
+    );
+  }
 }
 
 /**
@@ -459,7 +513,8 @@ async function syncSprintItem(
 export async function createTask(orgId: string, data: {
   title: string; teamId: string; epicId: string; ownerId: string;
   sprintId?: string | null; points?: number; priority?: number;
-  description?: string; status?: StoryStatus; labels?: string[];
+  description?: string; status?: StoryStatus; type?: TaskType;
+  labelIds?: string[]; createdById?: string; dueDate?: string | null;
 }) {
   const epic = await getEpic(data.epicId);
   if (!epic || epic.tenantId !== orgId || epic.teamId !== data.teamId) {
@@ -474,7 +529,8 @@ export async function createTask(orgId: string, data: {
   }
   await assertOwnerInOrg(orgId, data.ownerId);
   const status = data.status ?? "todo";
-  return withTransaction(async (tx) => {
+  const type = data.type ?? "feature";
+  const newId = await withTransaction(async (tx) => {
     // New work lands at the top of the backlog where it will actually be seen.
     const top = await dbOne<{ min_rank: string | null }>(
       "SELECT MIN(rank)::text AS min_rank FROM tasks WHERE team_id = $1",
@@ -483,19 +539,36 @@ export async function createTask(orgId: string, data: {
     );
     const rank = (top?.min_rank != null ? Number(top.min_rank) : 0) - 1000;
 
+    // Allocate the next human key by advancing the team's counter under the row
+    // lock the UPDATE...RETURNING takes — concurrent creates can't collide.
+    const seqRow = await dbOne<{ task_counter: number; task_prefix: string }>(
+      "UPDATE teams SET task_counter = task_counter + 1 WHERE id = $1 RETURNING task_counter, task_prefix",
+      [data.teamId],
+      tx,
+    );
+    if (!seqRow) throw new Error("Team not found");
+    const taskNumber = seqRow.task_counter;
+    const taskKey = `${seqRow.task_prefix}-${taskNumber}`;
+
     const row = await dbOne(
-      `INSERT INTO tasks (organization_id, team_id, epic_id, sprint_id, title, description, owner_id, points, priority, status, rank, labels)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      `INSERT INTO tasks (organization_id, team_id, epic_id, sprint_id, title, description, owner_id, points, priority, status, rank, type, created_by, task_number, task_key, due_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
       [orgId, data.teamId, data.epicId, data.sprintId ?? null, data.title, data.description?.trim() ?? "",
-        data.ownerId, data.points ?? 0, data.priority ?? 0, status, rank, data.labels ?? []],
+        data.ownerId, data.points ?? 0, data.priority ?? 0, status, rank, type,
+        data.createdById ?? data.ownerId ?? null, taskNumber, taskKey, data.dueDate ?? null],
       tx,
     );
     if (!row) throw new Error("Failed to create task");
     const task = mapTask(row);
     await syncSprintItem(tx, task.id, task.sprintId, status);
-    await recordStatusEvent(tx, task, null, status, data.ownerId || null);
-    return task;
+    await recordStatusEvent(tx, task, null, status, data.createdById ?? data.ownerId ?? null);
+    if (data.labelIds?.length) {
+      await setTaskLabelsTx(tx, orgId, task.id, data.labelIds);
+    }
+    return task.id;
   });
+  // Re-read so labels/key are fully hydrated on the returned object.
+  return (await getStory(newId))!;
 }
 
 /**
@@ -513,7 +586,7 @@ export async function createTask(orgId: string, data: {
  */
 export async function updateStory(id: string, orgId: string, updates: Partial<{
   title: string; description: string; status: StoryStatus; ownerId: string; sprintId: string | null;
-  points: number; priority: number; epicId: string; labels: string[];
+  points: number; priority: number; epicId: string; type: TaskType; labelIds: string[]; dueDate: string | null;
 }>, actorId?: string) {
   const existing = await dbOne<{ team_id: string; status: StoryStatus; sprint_id: string | null; points: number }>(
     "SELECT team_id, status, sprint_id, points FROM tasks WHERE id = $1 AND organization_id = $2", [id, orgId],
@@ -536,7 +609,8 @@ export async function updateStory(id: string, orgId: string, updates: Partial<{
   await assertOwnerInOrg(orgId, updates.ownerId);
 
   const setSprint = "sprintId" in updates;
-  return withTransaction(async (tx) => {
+  const setDue = "dueDate" in updates;
+  const found = await withTransaction(async (tx) => {
     const row = await dbOne(
       `UPDATE tasks SET
          title = COALESCE($3, title),
@@ -547,17 +621,21 @@ export async function updateStory(id: string, orgId: string, updates: Partial<{
          priority = COALESCE($8, priority),
          epic_id = COALESCE($9, epic_id),
          description = COALESCE($10, description),
-         labels = COALESCE($12, labels),
+         type = COALESCE($12, type),
+         due_date = CASE WHEN $13 THEN $14 ELSE due_date END,
          updated_at = NOW()
        WHERE id = $1 AND organization_id = $2 RETURNING *`,
       [id, orgId, updates.title ?? null, updates.status ?? null, updates.ownerId ?? null,
         updates.sprintId ?? null, updates.points ?? null, updates.priority ?? null, updates.epicId ?? null,
-        updates.description ?? null, setSprint, updates.labels ?? null],
+        updates.description ?? null, setSprint, updates.type ?? null, setDue, updates.dueDate ?? null],
       tx,
     );
-    if (!row) return null;
+    if (!row) return false;
     const task = mapTask(row);
 
+    if (updates.labelIds) {
+      await setTaskLabelsTx(tx, orgId, task.id, updates.labelIds);
+    }
     // sprint_items was previously only ever written at creation, so velocity
     // silently ignored anything moved into a sprint afterwards.
     if (setSprint || updates.status) {
@@ -566,8 +644,11 @@ export async function updateStory(id: string, orgId: string, updates: Partial<{
     if (updates.status && updates.status !== existing.status) {
       await recordStatusEvent(tx, task, existing.status, updates.status, actorId ?? null);
     }
-    return task;
+    return true;
   });
+  if (!found) return null;
+  // Re-read so labels/key are fully hydrated (RETURNING * omits the labels join).
+  return getStory(id);
 }
 
 /**
@@ -612,10 +693,10 @@ export async function reorderTask(id: string, orgId: string, beforeId: string | 
   }
 
   const row = await dbOne(
-    "UPDATE tasks SET rank = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2 RETURNING *",
+    "UPDATE tasks SET rank = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2 RETURNING id",
     [id, orgId, rank],
   );
-  return row ? mapTask(row) : null;
+  return row ? getStory(id) : null;
 }
 
 /**
@@ -977,6 +1058,9 @@ export async function getEffectiveRates(orgId: string, userId: string) {
 
 /** External ticket lookup. */
 export async function getStoryByExternalTicketId(orgId: string, ticketId: string) {
-  const row = await dbOne("SELECT * FROM tasks WHERE organization_id = $1 AND external_ticket_id = $2", [orgId, ticketId]);
+  const row = await dbOne(
+    `${TASK_SELECT} WHERE t.organization_id = $1 AND t.external_ticket_id = $2`,
+    [orgId, ticketId],
+  );
   return row ? mapTask(row) : undefined;
 }
