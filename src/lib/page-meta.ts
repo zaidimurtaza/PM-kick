@@ -15,12 +15,13 @@ export const PAGE_META: Record<string, PageMeta> = {
   agent: {
     title: "Agent",
     subtitle: "Ask questions or run actions in plain English",
-    guide: "Your AI copilot for project data. Ask about blockers, capacity, or health — or tell it to reassign work.",
+    guide: "Your AI copilot. It reads and writes real workspace data through tools — creating teams, epics, sprints and tasks, moving work, inviting people — always with your own permissions.",
     steps: [
-      "Type a question like “What's blocking Q3 launch?”",
-      "Click a suggested prompt to get started fast",
-      "Click any result card to jump to the source record",
+      "Ask (“who's over capacity?”) or instruct (“create a sprint for Engineering”)",
+      "Watch each step: every read and write appears as it happens — click one to see its data",
+      "Ask for a chart when a picture is clearer; switch models and track token use up top",
     ],
+    hint: "The agent acts as you — it can only do what your role allows",
   },
   "my-work": {
     title: "My Work",

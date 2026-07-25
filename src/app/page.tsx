@@ -1,151 +1,354 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import Link from "next/link";
-import { Bot, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { Loader2, PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 import { useUser } from "@/components/user-context";
-import { LoadingState, AccessDenied, Button, Input } from "@/components/ui";
-import { PageShell } from "@/components/page-shell";
-import { PAGE_META } from "@/lib/page-meta";
+import { LoadingState, AccessDenied } from "@/components/ui";
+import { ChatView } from "@/components/agent/chat-view";
+import { Composer, type Attachment } from "@/components/agent/composer";
+import { ConversationSidebar, type ConversationSummary } from "@/components/agent/conversation-sidebar";
+import type { Mention } from "@/components/agent/mention-picker";
+import { useRailCollapsed } from "@/components/agent/use-rail-state";
+import { canAccess } from "@/lib/rbac";
+import type { AgentModelInfo, AgentUIMessage } from "@/lib/agent/types";
+import type { Role } from "@/lib/types";
 
-interface Message {
-  role: "user" | "assistant";
-  text: string;
-  records?: { id?: string; title?: string; name?: string; externalTicketId?: string; severity?: string; status?: string; type?: string }[];
-  actionResult?: string;
-}
-
+/**
+ * Agent workspace: conversation history rail on the left, transcript and docked
+ * composer on the right.
+ *
+ * A thread is created lazily on the first send so abandoned "New chat" clicks
+ * never reach the database, and the id is obtained BEFORE streaming so the
+ * server can persist the turn as it completes.
+ */
 export default function AgentPage() {
   const { user, loading: userLoading } = useUser();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
-  const [forbidden, setForbidden] = useState(false);
-  const [hasKey, setHasKey] = useState(true);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const suggestions = user ? getSuggestions(user.role) : [];
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [collapsed, setCollapsed] = useRailCollapsed();
+
+  const [models, setModels] = useState<AgentModelInfo[] | null>(null);
+  const [model, setModel] = useState("");
+  const [projectId, setProjectId] = useState<string | null>(null);
+
+  const { messages, sendMessage, status, stop, error, setMessages } = useChat<AgentUIMessage>({
+    transport: new DefaultChatTransport({ api: "/api/agent" }),
+  });
+
+  const busy = status === "submitted" || status === "streaming";
+
+  // Kept free of setState so effects can update state inside .then callbacks —
+  // a synchronous setState in an effect body triggers a cascading render.
+  const refreshConversations = useCallback(
+    () => fetch("/api/agent/conversations")
+      .then(r => (r.ok ? r.json() : { conversations: [] }))
+      .then((d: { conversations?: ConversationSummary[] }) => d.conversations ?? [])
+      .catch(() => [] as ConversationSummary[]), // Fail soft: history aids, it isn't the feature.
+    [],
+  );
 
   useEffect(() => {
-    scrollRef.current?.scrollTo(0, scrollRef.current?.scrollHeight);
-  }, [messages, sending]);
+    let active = true;
+    refreshConversations()
+      .then(rows => { if (active) setConversations(rows); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [refreshConversations]);
 
-  async function send(text?: string) {
-    const msg = (text || input).trim();
-    if (!msg || sending) return;
-    setInput("");
-    setSending(true);
-    setMessages(prev => [...prev, { role: "user", text: msg }]);
+  useEffect(() => {
+    fetch("/api/agent")
+      .then(r => (r.ok ? r.json() : { models: [] }))
+      .then((d: { models?: AgentModelInfo[] }) => {
+        setModels(d.models ?? []);
+        if (d.models?.length) setModel(d.models[0].id);
+      })
+      .catch(() => setModels([]));
+
+    // Attachments need somewhere to live; the first visible project is the
+    // default target, and the paperclip stays disabled when there is none.
+    fetch("/api/files")
+      .then(r => (r.ok ? r.json() : { projects: [] }))
+      .then((d: { projects?: { projectId: string }[] }) => {
+        setProjectId(d.projects?.[0]?.projectId ?? null);
+      })
+      .catch(() => setProjectId(null));
+  }, []);
+
+  // Once a turn settles, pull fresh titles and token totals.
+  const settled = status === "ready" && messages.length > 0;
+  useEffect(() => {
+    if (!settled) return;
+    let active = true;
+    refreshConversations().then(rows => { if (active) setConversations(rows); });
+    return () => { active = false; };
+  }, [settled, refreshConversations]);
+
+  const sessionTokens = useMemo(
+    () => messages.reduce((sum, m) => sum + (m.metadata?.totalTokens ?? 0), 0),
+    [messages],
+  );
+
+  async function openConversation(id: string) {
+    if (busy) stop();
+    setConversationId(id);
     try {
-      const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: msg }) });
-      if (res.status === 403) { setForbidden(true); return; }
+      const res = await fetch(`/api/agent/conversations/${id}`);
+      if (!res.ok) throw new Error("load failed");
       const data = await res.json();
-      setMessages(prev => [...prev, { role: "assistant", text: data.text || "I couldn't process that.", records: data.records, actionResult: data.actionResult }]);
-      if (data.mode === "fallback" || data.noKey) setHasKey(false);
+      setMessages(data.messages ?? []);
+      if (data.conversation?.model) setModel(data.conversation.model);
     } catch {
-      setMessages(prev => [...prev, { role: "assistant", text: "Something went wrong. Please try again." }]);
-    } finally {
-      setSending(false);
+      setMessages([]);
     }
   }
 
-  function recordHref(r: NonNullable<Message["records"]>[number]) {
-    if (!r.id) return "#";
-    if (r.externalTicketId) return `/stories/${r.id}`;
-    if (r.type) return `/issues/${r.id}`;
-    if (r.name) return `/projects/${r.id}`;
-    return `/issues/${r.id}`;
+  function newChat() {
+    if (busy) stop();
+    setConversationId(null);
+    setMessages([]);
+  }
+
+  async function send(text: string, attachments: Attachment[] = [], references: Mention[] = []) {
+    // Linked records and attachments travel beside the message, not inside it:
+    // the user reads what they wrote, and the server resolves the structured
+    // context into the prompt. Pasting it into the message text made the
+    // transcript unreadable and put machine bookkeeping in front of a person.
+    let id = conversationId;
+    if (!id) {
+      try {
+        const res = await fetch("/api/agent/conversations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: text, model }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          id = data.conversation.id as string;
+          setConversationId(id);
+          void refreshConversations();
+        }
+      } catch {
+        // Persistence is best-effort; the turn still runs without a thread.
+      }
+    }
+
+    const linked = references.map(r => ({ kind: r.kind, id: r.id, label: r.label, hint: r.hint }));
+
+    void sendMessage(
+      {
+        text: text || `About ${linked.map(r => r.label).join(", ")}`,
+        metadata: { references: linked },
+      },
+      {
+        body: {
+          model,
+          conversationId: id,
+          references: linked,
+          attachments: attachments.map(a => ({ fileId: a.fileId, name: a.name, excerpt: a.excerpt })),
+        },
+      },
+    );
+  }
+
+  async function renameConversation(id: string, title: string) {
+    setConversations(prev => prev.map(c => (c.id === id ? { ...c, title } : c)));
+    await fetch(`/api/agent/conversations/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    }).catch(() => {});
+  }
+
+  async function removeConversation(id: string) {
+    setConversations(prev => prev.filter(c => c.id !== id));
+    if (id === conversationId) newChat();
+    await fetch(`/api/agent/conversations/${id}`, { method: "DELETE" }).catch(() => {});
   }
 
   if (userLoading) return <LoadingState />;
-  if (forbidden) return <AccessDenied />;
+  const role = (user?.role ?? "viewer") as Role;
+  if (!user || !canAccess(role, "agent")) return <AccessDenied />;
+
+  const noProvider = models !== null && models.length === 0;
+  const firstName = user.name?.split(" ")[0] ?? "there";
 
   return (
-    <PageShell
-      meta={PAGE_META.agent}
-      contentClassName="!p-0 flex-1 overflow-hidden"
-      footer={
-        <div className="shrink-0 border-t border-border bg-[hsl(var(--card-solid))] px-6 py-4">
-          <div className="mx-auto flex max-w-3xl items-center gap-2">
-            <Input value={input} onChange={setInput} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); send(); } }} placeholder="Ask or command: “Show blockers” · “Who's over capacity?”" className="flex-1" disabled={sending} />
-            <Button onClick={() => send()} disabled={sending || !input.trim()}>Send</Button>
-          </div>
+    <div className="flex min-h-0 w-full flex-1">
+      {!collapsed ? (
+        <div className="relative hidden md:block">
+          <ConversationSidebar
+            conversations={conversations}
+            activeId={conversationId}
+            onSelect={openConversation}
+            onNew={newChat}
+            onRename={renameConversation}
+            onDelete={removeConversation}
+            loading={historyLoading}
+          />
+          <button
+            onClick={() => setCollapsed(true)}
+            aria-label="Collapse history"
+            className="absolute right-2 top-3.5 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftClose size={15} />
+          </button>
         </div>
-      }
-    >
-      {!hasKey && (
-        <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-          Running in fallback mode — add an API key for full AI responses.
+      ) : (
+        <div className="hidden w-12 shrink-0 flex-col items-center border-r border-border bg-[hsl(var(--card-solid))] py-3 md:flex">
+          <button
+            onClick={() => setCollapsed(false)}
+            aria-label="Expand history"
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftOpen size={16} />
+          </button>
         </div>
       )}
-      <div ref={scrollRef} className="flex-1 overflow-auto px-6 py-6">
-        {messages.length === 0 ? (
-          <div className="flex min-h-[360px] flex-col items-center justify-center">
-            <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-xl bg-[hsl(var(--amber)/0.12)] text-[hsl(var(--amber))]">
-              <Bot size={28} />
-            </div>
-            <h2 className="mb-2 text-xl font-semibold text-foreground">What do you need?</h2>
-            <p className="mb-8 max-w-md text-center text-sm text-muted-foreground">
-              Ask about project health, sprint status, blockers, or team capacity. You can also run actions like reassigning stories.
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-[hsl(var(--card-solid))]/80 px-4 py-3 backdrop-blur sm:px-6">
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-semibold text-foreground">
+              {conversations.find(c => c.id === conversationId)?.title ?? "Agent"}
+            </h1>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              Acts as you · {user.team || "your workspace"} · only what your role allows
             </p>
-            <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
-              {suggestions.map((s, i) => (
-                <button key={i} onClick={() => send(s)} className="suggestion-chip rounded-xl px-4 py-3 text-left text-sm">
-                  {s}
-                </button>
-              ))}
+          </div>
+          {sessionTokens > 0 && (
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="Tokens used in this conversation">
+              {sessionTokens.toLocaleString()} tokens
+            </span>
+          )}
+        </header>
+
+        {noProvider && (
+          <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+            No AI provider configured. Set <code className="font-mono">ANTHROPIC_API_KEY</code>,{" "}
+            <code className="font-mono">GOOGLE_GENERATIVE_AI_API_KEY</code>, or{" "}
+            <code className="font-mono">GROQ_API_KEY</code> and restart the server.
+          </div>
+        )}
+
+        {messages.length === 0 ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+            <div className="w-full max-w-[680px]">
+              <div className="mb-8 flex flex-col items-center text-center">
+                <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-[hsl(var(--amber)/0.12)] ring-1 ring-[hsl(var(--amber)/0.2)]">
+                  <Sparkles size={24} className="text-[hsl(var(--amber))]" />
+                </div>
+                <h2 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[32px]">
+                  What can I get done for you, {firstName}?
+                </h2>
+                <p className="mt-2.5 max-w-md text-[14px] leading-relaxed text-muted-foreground">
+                  Ask about anything in the workspace, or give a direct instruction — the agent
+                  reads and writes real records with your permissions.
+                </p>
+              </div>
+              <Composer
+                onSend={send}
+                onStop={stop}
+                busy={busy}
+                disabled={noProvider}
+                models={models ?? []}
+                model={model}
+                onModelChange={setModel}
+                projectId={projectId}
+                compact
+              />
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {getSuggestions(role).map(s => (
+                  <button
+                    key={s}
+                    onClick={() => void send(s)}
+                    disabled={noProvider}
+                    className="agent-suggestion-chip rounded-full px-3.5 py-1.5 text-xs disabled:opacity-40"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-3xl space-y-4">
-            {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`relative max-w-[85%] rounded-2xl px-4 py-3 ${m.role === "user" ? "chat-user" : "chat-assistant pl-5"}`}>
-                  <p className="text-sm leading-relaxed">{m.text}</p>
-                  {m.records && m.records.length > 0 && (
-                    <div className="mt-3 space-y-1.5 border-t border-border pt-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide opacity-60">Related records — click to open</p>
-                      {m.records.map((r, j) => (
-                        <Link key={j} href={recordHref(r)} className="flex items-center gap-2 rounded-lg bg-muted/50 px-2.5 py-1.5 text-xs hover:bg-muted">
-                          {r.externalTicketId && <span className="font-mono text-muted-foreground">{r.externalTicketId}</span>}
-                          <span className="flex-1 font-medium">{r.title || r.name}</span>
-                          <ChevronRight size={14} className="text-accent" />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                  {m.actionResult && (
-                    <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${m.actionResult.startsWith("Error") ? "bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"}`}>
-                      {m.actionResult.startsWith("Error") ? "✗" : "✓"} {m.actionResult}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-            {sending && (
-              <div className="flex justify-start">
-                <div className="chat-assistant relative rounded-2xl px-4 py-3 pl-5">
-                  <div className="flex gap-1">
-                    {[0, 150, 300].map((d, i) => (
-                      <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-[hsl(var(--amber))]" style={{ animationDelay: `${d}ms` }} />
-                    ))}
+          <div className="relative min-h-0 flex-1">
+            <ChatView messages={messages} busy={busy} />
+
+            <div
+              aria-hidden
+              className="agent-chat-fade pointer-events-none absolute inset-x-0 bottom-0 h-36"
+            />
+
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-4 pb-5 sm:px-6 sm:pb-6">
+              <div className="pointer-events-auto mx-auto w-full max-w-[680px]">
+                {busy && (
+                  <div className="mb-3 flex justify-center">
+                    <button
+                      onClick={stop}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-foreground/95 px-3.5 py-1.5 text-[11.5px] font-medium text-background shadow-lg backdrop-blur hover:opacity-90"
+                    >
+                      <Loader2 size={12} className="animate-spin" />
+                      Stop generating
+                    </button>
                   </div>
-                </div>
+                )}
+                <Composer
+                  onSend={send}
+                  onStop={stop}
+                  busy={busy}
+                  disabled={noProvider}
+                  models={models ?? []}
+                  model={model}
+                  onModelChange={setModel}
+                  projectId={projectId}
+                />
+                {error && (
+                  <p className="mt-2 text-center text-xs text-red-600 dark:text-red-400">
+                    {error.message || "The agent hit an error. Please try again."}
+                  </p>
+                )}
               </div>
-            )}
+            </div>
           </div>
         )}
       </div>
-    </PageShell>
+    </div>
   );
 }
 
-function getSuggestions(role: string): string[] {
+function getSuggestions(role: Role): string[] {
   switch (role) {
-    case "pm": return ["What's blocking the Q3 launch?", "Show me who's over capacity", "Project health summary", "How many open critical issues?"];
-    case "engineer": return ["What are my tasks this sprint?", "What blockers are open?", "Current sprint status", "Show my assigned issues"];
-    case "gtm": return ["What customer complaints are open?", "Recent feature requests", "Which projects are active?", "Resolved issues this week"];
-    case "admin": return ["Budget across all projects", "Who's over capacity?", "What's blocking launches?", "Project health summary"];
-    default: return ["What can you help with?"];
+    case "admin":
+      return [
+        "Change workspace currency to INR",
+        "Chart tasks by status across teams",
+        "Which projects are over budget?",
+        "Invite someone to the workspace",
+      ];
+    case "pm":
+      return [
+        "Plan a 2-week sprint for Engineering",
+        "Create an epic with three tasks under it",
+        "Who is over capacity this sprint?",
+        "Chart open tasks by assignee",
+      ];
+    case "engineer":
+      return [
+        "What's on my plate this sprint?",
+        "Create a bug task and assign it to me",
+        "Show open blockers",
+        "Move my in-progress work to done",
+      ];
+    default:
+      return [
+        "What projects are active right now?",
+        "Show the current sprint status",
+        "Chart project health",
+        "What issues were filed recently?",
+      ];
   }
 }

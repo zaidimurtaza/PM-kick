@@ -43,5 +43,16 @@ export async function resolve(specifier, context, nextResolve) {
     if (found) return { url: pathToFileURL(found).href, shortCircuit: true };
   }
 
-  return nextResolve(specifier, context);
+  try {
+    return await nextResolve(specifier, context);
+  } catch (error) {
+    // Package subpaths that a bundler resolves extensionlessly (`next/headers`)
+    // are not exported that way for Node's ESM resolver. Retry with the
+    // extension before giving up, so importing app modules that touch the Next
+    // runtime does not fail at resolution time.
+    if (error?.code === "ERR_MODULE_NOT_FOUND" && !specifier.startsWith(".") && !specifier.endsWith(".js")) {
+      return nextResolve(`${specifier}.js`, context);
+    }
+    throw error;
+  }
 }
