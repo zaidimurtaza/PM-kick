@@ -70,6 +70,21 @@ export async function getUserOrganizations(userId: string) {
 }
 
 /**
+ * Looks up a profile by email (the trigger keeps profiles in step with
+ * auth.users). Used by invite acceptance to find the account an invitee already
+ * has before letting them claim it.
+ * @param {string} email - Email address
+ * @returns {Promise<{id:string, email:string, fullName:string}|null>} Profile
+ */
+export async function getProfileByEmail(email: string) {
+  const row = await dbOne<{ id: string; email: string; full_name: string }>(
+    "SELECT id, email, full_name FROM profiles WHERE LOWER(email) = LOWER($1) LIMIT 1",
+    [email],
+  );
+  return row ? { id: row.id, email: row.email, fullName: row.full_name } : null;
+}
+
+/**
  * Creates organization and assigns creator as org_admin.
  * @param {string} name - Org name
  * @param {string} userId - Creator user id

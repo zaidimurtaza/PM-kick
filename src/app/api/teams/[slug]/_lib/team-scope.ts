@@ -63,29 +63,15 @@ export async function teamLeadScope(user: CurrentUser, slug: string): Promise<Te
   return { team, role: "lead" };
 }
 
-/** Fields a contributor may change on a task they own (the board flow). */
-const CONTRIBUTOR_EDITABLE_FIELDS = new Set(["status", "points", "priority"]);
-
 /**
- * Applies the contributor rule to a task edit: own task only, board fields
- * only. The bulk status PATCH used to skip this entirely, so any contributor
- * could drag any other person's card across the board.
+ * Task-edit rule (collaborative model): any writer — Contributor or Lead — may
+ * edit and move any task in their team. Viewers and non-members are already
+ * rejected upstream by `teamWriteScope`, so this only re-asserts that floor as
+ * defense-in-depth. Structure (projects/epics/sprints, backlog rank, delete)
+ * stays Lead-only via the dedicated lead-scoped routes, not here.
  * @param {TeamRole} role - Caller's role in the owning team
- * @param {CurrentUser} user - Session user
- * @param {{ownerId: string}} task - Task being edited
- * @param {string[]} fields - Body keys being written
- * @throws {ApiError} 403 when out of scope for the role
+ * @throws {ApiError} 403 when read-only
  */
-export function assertTaskEditable(
-  role: TeamRole,
-  user: CurrentUser,
-  task: { ownerId: string },
-  fields: string[],
-): void {
-  if (role === "lead") return;
-  if (task.ownerId !== user.id) throw forbidden("You can only change tasks assigned to you");
-  const blocked = fields.filter(f => !CONTRIBUTOR_EDITABLE_FIELDS.has(f));
-  if (blocked.length > 0) {
-    throw forbidden(`Only a team lead can change: ${blocked.join(", ")}`);
-  }
+export function assertTaskEditable(role: TeamRole): void {
+  if (role === "viewer") throw forbidden("You have read-only access to this team");
 }

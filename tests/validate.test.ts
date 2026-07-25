@@ -194,12 +194,14 @@ describe("team authorization", () => {
     orgRole: "org_admin", team: "", teamIds: [], teams: [],
   } as unknown as Parameters<typeof teamRoleFor>[0];
 
-  test("a lead of team A cannot reach team B", () => {
-    // This was the cross-team escalation: resolveAppRole granted workspace-wide
-    // `pm`, and no team route checked membership.
+  test("a lead of team A may READ team B but not WRITE it", () => {
+    // Workspace model: reads are org-wide, writes are team-scoped. The lead is
+    // not a member of team B, so they read as a viewer and cannot mutate it —
+    // which is what actually stops the cross-team escalation.
     assert.equal(teamRoleFor(lead, TEAM_A), "lead");
     assert.equal(teamRoleFor(lead, TEAM_B), null);
-    throwsStatus(() => assertTeamAccess(lead, TEAM_B), 403);
+    assert.equal(assertTeamAccess(lead, TEAM_B), "viewer");   // read allowed
+    throwsStatus(() => assertTeamWrite(lead, TEAM_B), 403);    // write denied
     assert.equal(assertTeamAccess(lead, TEAM_A), "lead");
   });
 

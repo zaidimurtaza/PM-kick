@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const { team, role } = await teamWriteScope(user, slug);
     const task = await getStory(id);
     if (!task || task.tenantId !== user.tenantId || task.teamId !== team.id) throw notFound("Task not found");
-    assertTaskEditable(role, user, task, ["status"]); // own-task rule for contributors
+    assertTaskEditable(role);
     const body = await readJson(request);
     const item = await addChecklistItem(user.tenantId, id, requireString(body.body, "Item", 500));
     return NextResponse.json({ item }, { status: 201 });

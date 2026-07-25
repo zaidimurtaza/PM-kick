@@ -3,7 +3,6 @@
 export type Role = "pm" | "engineer" | "viewer" | "admin";
 
 const ALL_ROLES: Role[] = ["pm", "engineer", "viewer", "admin"];
-const NON_VIEWER: Role[] = ["pm", "engineer", "admin"];
 
 /**
  * Which roles may see each nav destination. `canSeeNav` returns false for an
@@ -25,9 +24,10 @@ const NAV_ACCESS: Record<string, Role[] | "all"> = {
   portfolio: ALL_ROLES,
   teams: ALL_ROLES,
   files: ALL_ROLES,
-  sprints: NON_VIEWER,
-  people: NON_VIEWER,
-  reports: NON_VIEWER,
+  // Members (viewers) browse the workspace read-only, so these are visible to all.
+  sprints: ALL_ROLES,
+  reports: ALL_ROLES,
+  people: ALL_ROLES,
   financials: ["pm", "admin"],
   settings: ["admin"],
 };

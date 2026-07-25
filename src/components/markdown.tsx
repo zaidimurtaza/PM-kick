@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { TaskRefChip } from "./task-ref-chip";
+import { parseTaskIdFromHref } from "@/lib/task-ref-utils";
 
 // Task references inside prose: keys (ENG-142) and pasted task URLs.
 const KEY_RE = /\b([A-Z][A-Z0-9]{1,9})-(\d+)\b/g;
@@ -82,6 +83,15 @@ export function Markdown({ children, className, withRefs = true }: { children: s
             if (typeof href === "string" && href.startsWith("user:")) {
               return <span className="rounded bg-[hsl(var(--amber)/0.15)] px-1 font-medium text-[hsl(var(--amber))]">@{children}</span>;
             }
+            // GFM autolinks task URLs before rehypeTaskRefs runs — render as badges here.
+            if (typeof href === "string") {
+              const taskId = parseTaskIdFromHref(href);
+              if (taskId) {
+                const keyText = typeof children === "string" ? children : undefined;
+                const keyMatch = keyText?.match(/^[A-Z][A-Z0-9]{1,9}-\d+$/);
+                return <TaskRefChip taskId={taskId} taskKey={keyMatch?.[0]} />;
+              }
+            }
             return <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline hover:no-underline">{children}</a>;
           },
           ul: ({ children }) => <ul className="mb-3 ml-5 list-disc space-y-1 last:mb-0">{children}</ul>,
@@ -100,6 +110,14 @@ export function Markdown({ children, className, withRefs = true }: { children: s
             <pre className="mb-3 overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 last:mb-0">{children}</pre>
           ),
           hr: () => <hr className="my-4 border-border" />,
+          img: ({ src, alt }) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={src}
+              alt={alt ?? ""}
+              className="my-3 max-h-[480px] w-auto max-w-full rounded-lg border border-border object-contain"
+            />
+          ),
           table: ({ children }) => (
             <div className="mb-3 overflow-x-auto last:mb-0">
               <table className="w-full border-collapse text-sm">{children}</table>

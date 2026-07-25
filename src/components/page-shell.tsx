@@ -36,7 +36,7 @@ interface PageShellProps {
 export function PageShell({
   meta, breadcrumb, actions, kpis, tabBar, filterBar, footer, children, contentClassName, fullBleed,
 }: PageShellProps) {
-  const [guideOpen, setGuideOpen] = useState(!fullBleed);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   return (
     <div className={cn(

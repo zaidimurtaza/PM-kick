@@ -74,14 +74,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       team,
       teamRole: role,
       permissions: {
-        // A contributor may push their own card along; only a lead re-plans it.
-        canEdit: role === "lead" || (role === "contributor" && isOwn),
-        canManage: role === "lead",
+        // Collaborative model: any team member (not a viewer) edits and manages
+        // any task in the team. Deleting stays with a lead or the task's owner.
+        canEdit: role !== "viewer",
+        canManage: role !== "viewer",
         canDelete: role === "lead" || (role !== "viewer" && isOwn),
       },
       task: {
         ...task,
         ownerName: memberById.get(task.ownerId)?.name ?? "Unassigned",
+        updatedByName: memberById.get(task.updatedById)?.name ?? memberById.get(task.createdById)?.name ?? "Someone",
         epicTitle: epic?.title ?? "—",
         sprintName: sprint?.name ?? null,
       },
@@ -134,7 +136,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
 
     const fields = Object.keys(patch);
     if (fields.length === 0) throw badRequest("No supported fields to update");
-    assertTaskEditable(role, user, existing, fields);
+    assertTaskEditable(role);
 
     let task;
     try {

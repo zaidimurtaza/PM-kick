@@ -8,6 +8,7 @@ import { LoadingState, AccessDenied, Button, Input, Select } from "@/components/
 import { PAGE_META } from "@/lib/page-meta";
 import { useUser } from "@/components/user-context";
 import { useConfirm } from "@/components/app-dialogs";
+import { ManageMemberModal } from "@/components/manage-member";
 
 interface PersonRow {
   id: string; name: string; role: string; team: string;
@@ -39,6 +40,11 @@ export default function PeoplePage() {
   const [copied, setCopied] = useState("");
   const [resendingId, setResendingId] = useState("");
   const [revokingId, setRevokingId] = useState("");
+  const [manageId, setManageId] = useState<string | null>(null);
+
+  const refreshRows = useCallback(() => {
+    fetch("/api/team").then(r => (r.ok ? r.json() : { rows: [] })).then(d => setRows(d.rows || [])).catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch("/api/team")
@@ -240,20 +246,32 @@ export default function PeoplePage() {
           <p className="py-6 text-sm text-muted-foreground">No team members yet. Invite people above to get started.</p>
         )}
         {rows.map(p => (
-          <Link key={p.id} href={`/team/${p.id}`} className="flex items-center justify-between py-3 hover:bg-muted/30">
-            <div>
-              <p className="text-sm font-medium">{p.name}</p>
-              <p className="text-xs capitalize text-muted-foreground">{p.role} · {p.team}</p>
-            </div>
-            <div className="text-right text-xs text-muted-foreground">
+          <div key={p.id} className="flex items-center justify-between gap-3 py-3">
+            <Link href={`/team/${p.id}`} className="min-w-0 flex-1 rounded-md py-0.5 hover:bg-muted/30">
+              <p className="truncate text-sm font-medium">{p.name}</p>
+              <p className="truncate text-xs capitalize text-muted-foreground">{p.role}{p.team ? ` · ${p.team}` : " · no team"}</p>
+            </Link>
+            <div className="shrink-0 text-right text-xs text-muted-foreground">
               <p>{p.utilization}% load</p>
               <p>{p.storyCount} open tasks</p>
             </div>
-          </Link>
+            {isAdmin && (
+              <Button variant="secondary" size="sm" onClick={() => setManageId(p.id)}>Manage</Button>
+            )}
+          </div>
         ))}
       </div>
     </PageShell>
     <ConfirmDialog />
+    {manageId && (
+      <ManageMemberModal
+        userId={manageId}
+        allTeams={teams}
+        canEditOrgRole={isAdmin}
+        onClose={() => setManageId(null)}
+        onChanged={refreshRows}
+      />
+    )}
     </>
   );
 }

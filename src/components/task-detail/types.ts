@@ -5,6 +5,8 @@ export interface DetailTask extends Story {
   ownerName: string;
   epicTitle: string;
   sprintName: string | null;
+  /** Display name of whoever last touched the task (for attribution). */
+  updatedByName: string;
 }
 
 /** A comment with its author's display name (resolved server-side). */

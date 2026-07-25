@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PromptDialog } from "@/components/app-dialogs";
+import { TASK_URL_RE, replaceTaskUrlsWithKeys } from "@/lib/task-ref-utils";
+import { resolveTaskKeys } from "@/components/task-detail/sync-links";
 
 /** tiptap-markdown attaches a `markdown` storage bucket it doesn't type. */
 function getMarkdown(ed: Editor): string {
@@ -30,7 +32,7 @@ function getMarkdown(ed: Editor): string {
  * StarterKit; adding a separate Link extension throws "duplicate extension" and
  * silently kills the editor.
  */
-export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare = false }: {
+export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare = false, onFocusChange, autoFocus }: {
   value: string;
   onChange: (markdown: string) => void;
   placeholder?: string;
@@ -41,11 +43,16 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
    * shifts the text you're typing.
    */
   bare?: boolean;
+  /** Fires when the editor gains or loses focus. */
+  onFocusChange?: (focused: boolean) => void;
+  /** Focus the editor once mounted. */
+  autoFocus?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   // Tracks the last markdown we emitted, so external value changes reset the
   // editor but our own keystrokes never trigger a content reset (cursor jump).
   const lastEmitted = useRef(value);
+  const editorRef = useRef<Editor | null>(null);
 
   const editor = useEditor({
     immediatelyRender: false, // avoid SSR hydration mismatch
@@ -66,6 +73,28 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
     content: value,
     editorProps: {
       attributes: { class: "prose-editor focus:outline-none", style: `min-height:${minHeight}px` },
+      handlePaste: (_view, event) => {
+        const pasted = event.clipboardData?.getData("text/plain");
+        if (!pasted || !TASK_URL_RE.test(pasted)) return false;
+        TASK_URL_RE.lastIndex = 0;
+        event.preventDefault();
+        void (async () => {
+          const ids: string[] = [];
+          for (const m of pasted.matchAll(TASK_URL_RE)) ids.push(m[1]!);
+          const idToKey = await resolveTaskKeys(ids);
+          const normalized = replaceTaskUrlsWithKeys(pasted, idToKey);
+          editorRef.current?.commands.insertContent(normalized);
+        })();
+        return true;
+      },
+    },
+    onFocus: () => {
+      setFocused(true);
+      onFocusChange?.(true);
+    },
+    onBlur: () => {
+      setFocused(false);
+      onFocusChange?.(false);
     },
     onUpdate: ({ editor }) => {
       const md = getMarkdown(editor);
@@ -73,6 +102,12 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
       onChange(md);
     },
   });
+
+  editorRef.current = editor ?? null;
+
+  useEffect(() => {
+    if (autoFocus && editor) editor.commands.focus("end");
+  }, [autoFocus, editor]);
 
   // Only reset content when the value changes from OUTSIDE (e.g. dialog opened on
   // a different record, or form reset) — never on our own emitted updates.
@@ -105,7 +140,7 @@ export function RichEditor({ value, onChange, placeholder, minHeight = 160, bare
 
   if (bare) {
     return (
-      <div onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      <div>
         {content}
         {focused && <Toolbar editor={editor} bare />}
       </div>

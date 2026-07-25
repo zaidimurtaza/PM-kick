@@ -1,18 +1,23 @@
 import type { OrgRole, Role, TeamRole } from "./types";
 
+// A plain org member resolves to `viewer`. In the Linear/Jira model a member can
+// BROWSE the workspace read-only — so viewers get read access to the shared work
+// surfaces (teams/board/sprints/reports/team roster). Editing is still gated by
+// the team write helpers and the `*Edit` keys below; money (financials) and admin
+// (settings) stay restricted.
 export const PERMISSIONS = {
   portfolio: { admin: "full", pm: "full", engineer: "full", viewer: "read_only_no_budget" },
   projectsEdit: { admin: true, pm: true, engineer: false, viewer: false },
   backlogEdit: { admin: "full", pm: "full", engineer: "comment_only", viewer: false },
-  sprintBoard: { admin: "full", pm: "full", engineer: "full_own_highlighted", viewer: false },
+  sprintBoard: { admin: "full", pm: "full", engineer: "full_own_highlighted", viewer: "read_only" },
   issues: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
-  resourcing: { admin: "full", pm: "full", engineer: "own_row_only", viewer: false },
+  resourcing: { admin: "full", pm: "full", engineer: "own_row_only", viewer: "read_only" },
   financials: { admin: "full", pm: "full", engineer: false, viewer: false },
-  reports: { admin: "full", pm: "full", engineer: "own_team_only", viewer: false },
-  team: { admin: "full", pm: "full", engineer: "own_row_only", viewer: false },
+  reports: { admin: "full", pm: "full", engineer: "own_team_only", viewer: "read_only" },
+  team: { admin: "full", pm: "full", engineer: "own_row_only", viewer: "read_only" },
   agent: { admin: "all_in_scope", pm: "all_in_scope", engineer: "own_tasks_backlog", viewer: "read_only" },
   dashboard: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
-  teams: { admin: "full", pm: "full", engineer: "full", viewer: false },
+  teams: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
   settings: { admin: true, pm: false, engineer: false, viewer: false },
   files: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
 } as const;

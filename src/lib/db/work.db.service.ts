@@ -78,6 +78,8 @@ function mapTask(r: Record<string, unknown>): Story {
     status: r.status as StoryStatus,
     ownerId: (r.owner_id as string) ?? "",
     createdById: (r.created_by as string) ?? "",
+    updatedById: (r.updated_by as string) ?? "",
+    updatedAt: r.updated_at ? String(r.updated_at) : "",
     dueDate: r.due_date ? String(r.due_date).slice(0, 10) : null,
     externalTicketId: (r.external_ticket_id as string) ?? "",
     actualHours: Number(r.actual_hours),
@@ -190,6 +192,29 @@ export async function listTeamMembers(teamId: string) {
      WHERE tm.team_id = $1 ORDER BY p.full_name`,
     [teamId],
   );
+}
+
+/**
+ * Removes a member from a team. Refuses to strip the team's last lead so a team
+ * can never be left unmanageable.
+ * @returns {Promise<boolean>} Whether a membership was removed
+ */
+export async function removeTeamMember(teamId: string, userId: string): Promise<boolean> {
+  return withTransaction(async (tx) => {
+    const target = await dbOne<{ role: TeamRole }>(
+      "SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2", [teamId, userId], tx,
+    );
+    if (!target) return false;
+    if (target.role === "lead") {
+      const otherLeads = await dbOne<{ c: string }>(
+        "SELECT COUNT(*)::text AS c FROM team_members WHERE team_id = $1 AND role = 'lead' AND user_id <> $2",
+        [teamId, userId], tx,
+      );
+      if (Number(otherLeads?.c ?? 0) === 0) throw new Error("Assign another lead before removing the last one");
+    }
+    await dbQuery("DELETE FROM team_members WHERE team_id = $1 AND user_id = $2", [teamId, userId], tx);
+    return true;
+  });
 }
 
 /** All projects in org. */
@@ -550,12 +575,13 @@ export async function createTask(orgId: string, data: {
     const taskNumber = seqRow.task_counter;
     const taskKey = `${seqRow.task_prefix}-${taskNumber}`;
 
+    const creator = data.createdById ?? data.ownerId ?? null;
     const row = await dbOne(
-      `INSERT INTO tasks (organization_id, team_id, epic_id, sprint_id, title, description, owner_id, points, priority, status, rank, type, created_by, task_number, task_key, due_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
+      `INSERT INTO tasks (organization_id, team_id, epic_id, sprint_id, title, description, owner_id, points, priority, status, rank, type, created_by, updated_by, task_number, task_key, due_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
       [orgId, data.teamId, data.epicId, data.sprintId ?? null, data.title, data.description?.trim() ?? "",
         data.ownerId, data.points ?? 0, data.priority ?? 0, status, rank, type,
-        data.createdById ?? data.ownerId ?? null, taskNumber, taskKey, data.dueDate ?? null],
+        creator, creator, taskNumber, taskKey, data.dueDate ?? null],
       tx,
     );
     if (!row) throw new Error("Failed to create task");
@@ -623,11 +649,13 @@ export async function updateStory(id: string, orgId: string, updates: Partial<{
          description = COALESCE($10, description),
          type = COALESCE($12, type),
          due_date = CASE WHEN $13 THEN $14 ELSE due_date END,
+         updated_by = COALESCE($15, updated_by),
          updated_at = NOW()
        WHERE id = $1 AND organization_id = $2 RETURNING *`,
       [id, orgId, updates.title ?? null, updates.status ?? null, updates.ownerId ?? null,
         updates.sprintId ?? null, updates.points ?? null, updates.priority ?? null, updates.epicId ?? null,
-        updates.description ?? null, setSprint, updates.type ?? null, setDue, updates.dueDate ?? null],
+        updates.description ?? null, setSprint, updates.type ?? null, setDue, updates.dueDate ?? null,
+        actorId ?? null],
       tx,
     );
     if (!row) return false;

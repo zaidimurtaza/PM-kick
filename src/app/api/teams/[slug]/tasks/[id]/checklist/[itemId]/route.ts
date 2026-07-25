@@ -7,7 +7,7 @@ async function guard(user: import("@/lib/types").CurrentUser, slug: string, id: 
   const { team, role } = await teamWriteScope(user, slug);
   const task = await getStory(id);
   if (!task || task.tenantId !== user.tenantId || task.teamId !== team.id) throw notFound("Task not found");
-  assertTaskEditable(role, user, task, ["status"]);
+  assertTaskEditable(role);
 }
 
 /** Toggles/edits a checklist item. */

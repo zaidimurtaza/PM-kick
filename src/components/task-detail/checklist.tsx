@@ -81,7 +81,7 @@ export function Checklist({ slug, taskId, items: initial, canEdit }: {
   }
 
   return (
-    <section className="card-surface p-5">
+    <section className="p-5">
       <SectionTitle
         action={
           total > 0

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/onboarding", "/auth/callback", "/forgot-password"];
+const PUBLIC_PATHS = ["/login", "/signup", "/onboarding", "/auth/callback", "/forgot-password", "/docs"];
 
 // API prefixes reachable without a session (invite landing page metadata).
 // Everything else under /api fails closed with 401 when unauthenticated.

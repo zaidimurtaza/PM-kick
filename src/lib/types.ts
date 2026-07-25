@@ -103,6 +103,8 @@ export interface Story {
   status: StoryStatus;
   ownerId: string;
   createdById: string;
+  updatedById: string;
+  updatedAt: string;
   dueDate: string | null;
   externalTicketId: string;
   actualHours: number;

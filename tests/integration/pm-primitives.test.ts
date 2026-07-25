@@ -133,12 +133,15 @@ describe("task keys resolve for reference chips", () => {
   });
 
   test("resolution never crosses tenants", async () => {
-    const foreign = await dbOne<{ task_key: string }>(
-      "SELECT task_key FROM tasks WHERE organization_id <> $1 AND task_key IS NOT NULL LIMIT 1", [orgId],
+    // A foreign task's global id must not resolve inside this org. (Keys are only
+    // unique per org — two orgs can both have "COR-1" — so the real invariant is
+    // the org-scoped id lookup, not the key string.)
+    const foreign = await dbOne<{ id: string }>(
+      "SELECT id FROM tasks WHERE organization_id <> $1 LIMIT 1", [orgId],
     );
     if (!foreign) return;
-    const refs = await resolveTaskRefs(orgId, [foreign.task_key]);
-    assert.equal(refs.length, 0, "a key from another org resolves to nothing");
+    const refs = await resolveTaskRefsByIds(orgId, [foreign.id]);
+    assert.equal(refs.length, 0, "a task id from another org resolves to nothing here");
   });
 });
 

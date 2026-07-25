@@ -5,6 +5,8 @@ import { MessageSquare, CornerDownLeft } from "lucide-react";
 import { SectionTitle } from "@/components/ui";
 import { UserAvatar } from "@/components/pm-badges";
 import { Markdown } from "@/components/markdown";
+import { TASK_URL_RE, extractTaskRefs, replaceTaskUrlsWithKeys, normalizeTaskRefsInMarkdown } from "@/lib/task-ref-utils";
+import { resolveTaskKeys } from "@/components/task-detail/sync-links";
 import { relativeTime } from "./util";
 import type { CommentItem, MemberOption } from "./types";
 
@@ -38,11 +40,16 @@ function findMention(text: string, caret: number): Mention | null {
  * autocomplete over team `members`; a selection inserts the markdown token
  * `[Name](user:<id>)` that the server parses (to notify) and `Markdown` renders
  * as an @chip. Every role (viewers included) may comment.
+ *
+ * The list is *controlled* by the parent (`comments` prop) so a background poll
+ * surfaces teammates' comments live; only the composer keeps local draft state,
+ * so a refresh never wipes a half-typed comment. A successful post is handed
+ * back through `onPosted` for the parent to merge.
  */
-export function Comments({ slug, taskId, comments: initial, members }: {
+export function Comments({ slug, taskId, comments, members, onPosted }: {
   slug: string; taskId: string; comments: CommentItem[]; members: MemberOption[];
+  onPosted: (comment: CommentItem) => void | Promise<void>;
 }) {
-  const [comments, setComments] = useState<CommentItem[]>(initial);
   const [body, setBody] = useState("");
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -73,6 +80,10 @@ export function Comments({ slug, taskId, comments: initial, members }: {
     }
   });
 
+  const ordered = [...comments].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+
   function syncCaret(el: HTMLTextAreaElement) {
     setCaret(el.selectionStart ?? el.value.length);
   }
@@ -99,9 +110,37 @@ export function Comments({ slug, taskId, comments: initial, members }: {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); post(); }
   }
 
+  /** On paste, replace task URLs with task keys so they render as badges. */
+  async function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = e.clipboardData.getData("text/plain");
+    if (!pasted) return;
+    const ids: string[] = [];
+    for (const m of pasted.matchAll(TASK_URL_RE)) ids.push(m[1]!);
+    if (!ids.length) return;
+    e.preventDefault();
+    const idToKey = await resolveTaskKeys(ids);
+    const normalized = replaceTaskUrlsWithKeys(pasted, idToKey);
+    const el = taRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? body.length;
+    const end = el.selectionEnd ?? start;
+    const next = `${body.slice(0, start)}${normalized}${body.slice(end)}`;
+    const nextCaret = start + normalized.length;
+    setBody(next);
+    setCaret(nextCaret);
+    pendingCaret.current = nextCaret;
+  }
+
   async function post() {
-    const text = body.trim();
+    let text = body.trim();
     if (!text || posting) return;
+
+    const { ids } = extractTaskRefs(text);
+    if (ids.length) {
+      const idToKey = await resolveTaskKeys(ids);
+      text = normalizeTaskRefsInMarkdown(text, idToKey);
+    }
+
     setPosting(true);
     setError("");
     const res = await fetch(`/api/teams/${slug}/tasks/${taskId}/comments`, {
@@ -113,7 +152,7 @@ export function Comments({ slug, taskId, comments: initial, members }: {
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { setError(d.error || "Could not post comment."); return; }
     if (d.comment) {
-      setComments(prev => [...prev, d.comment]);
+      await onPosted(d.comment);
       setBody("");
       setCaret(0);
       setDismissed(false);
@@ -121,7 +160,7 @@ export function Comments({ slug, taskId, comments: initial, members }: {
   }
 
   return (
-    <section className="card-surface p-5">
+    <section className="p-5">
       <SectionTitle>Comments{comments.length > 0 ? ` (${comments.length})` : ""}</SectionTitle>
 
       {comments.length === 0 ? (
@@ -130,7 +169,7 @@ export function Comments({ slug, taskId, comments: initial, members }: {
         </div>
       ) : (
         <ul className="space-y-4">
-          {comments.map(c => (
+          {ordered.map(c => (
             <li key={c.id} className="flex gap-3">
               <UserAvatar name={c.authorName === "Unknown" ? null : c.authorName} userId={c.authorId} size="sm" />
               <div className="min-w-0 flex-1">
@@ -153,8 +192,9 @@ export function Comments({ slug, taskId, comments: initial, members }: {
             onChange={e => { setBody(e.target.value); syncCaret(e.target); setDismissed(false); setActiveIndex(0); }}
             onSelect={e => syncCaret(e.currentTarget)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             rows={3}
-            placeholder="Write a comment…  (@ to mention · ⌘/Ctrl + Enter to send)"
+            placeholder="Write a comment…  (@ to mention · paste task links · ⌘/Ctrl + Enter to send)"
             className="w-full resize-none bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
 

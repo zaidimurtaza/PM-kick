@@ -142,7 +142,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
     if (!existing || existing.tenantId !== user.tenantId || existing.teamId !== team.id) {
       throw notFound("Task not found");
     }
-    assertTaskEditable(role, user, existing, ["status"]);
+    assertTaskEditable(role);
 
     // updateStory keeps sprint_items and the status history in step, so the
     // board no longer has to remember to write them itself.

@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import {
+  HEALTH_TOOLTIPS, ISSUE_TYPE_TOOLTIPS, statusBadgeTooltip,
+} from "@/lib/badge-tooltips";
 
 export function AccessDenied({ message }: { message?: string }) {
   return (
@@ -190,7 +193,7 @@ export function HealthBadge({ color }: { color: string }) {
   const label = color === "green" ? "On track" : color === "amber" ? "At risk" : "Blocked";
   const style = config[color] || config.green;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium", style.bg, style.text)}>
+    <span title={HEALTH_TOOLTIPS[color] ?? HEALTH_TOOLTIPS.green} className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium", style.bg, style.text)}>
       <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} />
       {label}
     </span>
@@ -201,6 +204,8 @@ export function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     active: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
     completed: "bg-muted text-muted-foreground",
+    planned: "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
+    done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
     on_hold: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
     planning: "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
     open: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
@@ -209,11 +214,10 @@ export function StatusBadge({ status }: { status: string }) {
     closed: "bg-muted text-muted-foreground",
     backlog: "bg-muted text-muted-foreground",
     todo: "bg-muted text-foreground",
-    done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
   };
   const label = status.replace(/_/g, " ");
   return (
-    <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize", styles[status] || "bg-muted text-muted-foreground")}>
+    <span title={statusBadgeTooltip(status)} className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize", styles[status] || "bg-muted text-muted-foreground")}>
       {label}
     </span>
   );
@@ -227,7 +231,7 @@ export function TypeBadge({ type }: { type: string }) {
     blocker: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
   };
   return (
-    <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize", styles[type] || "bg-muted text-muted-foreground")}>
+    <span title={ISSUE_TYPE_TOOLTIPS[type] ?? `Issue type: ${type}`} className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize", styles[type] || "bg-muted text-muted-foreground")}>
       {type}
     </span>
   );

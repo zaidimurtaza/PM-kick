@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { Label, LabelColor, TaskType } from "@/lib/types";
+import { TASK_TYPE_TOOLTIPS, labelTooltip, taskKeyTooltip } from "@/lib/badge-tooltips";
 import { Bug, Sparkles, Wrench, Zap, PenTool, FlaskConical } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -26,7 +27,7 @@ export function LabelChip({ label, onRemove, className }: {
 }) {
   const style = LABEL_STYLES[label.color] ?? LABEL_STYLES.slate;
   return (
-    <span className={cn("inline-flex h-5 max-w-full items-center gap-1 rounded-full border px-2 text-[11px] font-medium", style.chip, className)}>
+    <span title={labelTooltip(label.name)} className={cn("inline-flex h-5 max-w-full items-center gap-1 rounded-full border px-2 text-[11px] font-medium", style.chip, className)}>
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", style.dot)} />
       <span className="truncate">{label.name}</span>
       {onRemove && (
@@ -60,7 +61,11 @@ export function taskTypeLabel(type: TaskType) { return (TYPE_META[type] ?? TYPE_
 export function TaskTypeIcon({ type, size = 14, className }: { type: TaskType; size?: number; className?: string }) {
   const meta = TYPE_META[type] ?? TYPE_META.feature;
   const Icon = meta.icon;
-  return <Icon size={size} className={cn("shrink-0", meta.text, className)} aria-label={meta.label} />;
+  return (
+    <span title={TASK_TYPE_TOOLTIPS[type] ?? meta.label} className="inline-flex shrink-0">
+      <Icon size={size} className={cn(meta.text, className)} aria-label={meta.label} />
+    </span>
+  );
 }
 
 /** Task-type badge — icon in a soft tinted square, optionally with the label. */
@@ -69,13 +74,13 @@ export function TaskTypeBadge({ type, showLabel = false, size = 14 }: { type: Ta
   const Icon = meta.icon;
   if (!showLabel) {
     return (
-      <span title={meta.label} className={cn("inline-flex h-5 w-5 items-center justify-center rounded", meta.bg)}>
+      <span title={TASK_TYPE_TOOLTIPS[type] ?? meta.label} className={cn("inline-flex h-5 w-5 items-center justify-center rounded", meta.bg)}>
         <Icon size={size} className={meta.text} />
       </span>
     );
   }
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium", meta.bg, meta.text)}>
+    <span title={TASK_TYPE_TOOLTIPS[type] ?? meta.label} className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium", meta.bg, meta.text)}>
       <Icon size={size} /> {meta.label}
     </span>
   );
@@ -87,7 +92,7 @@ export function TaskTypeBadge({ type, showLabel = false, size = 14 }: { type: Ta
 export function TaskKeyBadge({ taskKey, className }: { taskKey: string; className?: string }) {
   if (!taskKey) return null;
   return (
-    <span className={cn("font-mono-ui text-[11px] font-medium tracking-tight text-muted-foreground", className)}>
+    <span title={taskKeyTooltip(taskKey)} className={cn("font-mono-ui text-[11px] font-medium tracking-tight text-muted-foreground", className)}>
       {taskKey}
     </span>
   );

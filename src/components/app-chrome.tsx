@@ -9,7 +9,8 @@ import { OnboardingChecklist } from "./onboarding-checklist";
 import { LoadingState } from "./ui";
 
 const AUTH_PATHS = ["/login", "/signup", "/onboarding", "/set-password", "/forgot-password"];
-const AUTH_PREFIX = ["/invite/"];
+// `/docs/*` is public marketing/help content — render it standalone, no app shell.
+const AUTH_PREFIX = ["/invite/", "/docs"];
 
 /**
  * Renders full app chrome or bare auth layout.

@@ -11,7 +11,7 @@ import type { ActivityItem } from "./types";
 export function ActivityFeed({ activity }: { activity: ActivityItem[] }) {
   if (activity.length === 0) {
     return (
-      <section className="card-surface p-5">
+      <section className="p-5">
         <SectionTitle>Activity</SectionTitle>
         <p className="text-sm text-muted-foreground">No status changes yet.</p>
       </section>
@@ -23,7 +23,7 @@ export function ActivityFeed({ activity }: { activity: ActivityItem[] }) {
   );
 
   return (
-    <section className="card-surface p-5">
+    <section className="p-5">
       <SectionTitle>Activity</SectionTitle>
       <ul className="space-y-3">
         {ordered.map(a => (

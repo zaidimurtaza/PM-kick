@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { TaskRef, StoryStatus } from "@/lib/types";
+import { taskRefTooltip } from "@/lib/badge-tooltips";
 import { StatusIcon } from "./board-icons";
 import { TaskTypeIcon } from "./pm-badges";
 
@@ -83,27 +84,39 @@ export function TaskRefChip({ taskKey, taskId, refData: preloaded }: {
 
   // Unresolved / not found → plain muted token, no dead link.
   if (r === null || (r === undefined && !displayKey)) {
-    return <span className="font-mono-ui text-[12px] text-muted-foreground">{displayKey || "task"}</span>;
+    return (
+      <span title="Task not found — this reference could not be resolved" className="font-mono-ui text-[12px] text-muted-foreground">
+        {displayKey || "task"}
+      </span>
+    );
   }
   if (r === undefined) {
     return (
-      <span className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-1 py-0.5 align-baseline font-mono-ui text-[11px] text-muted-foreground">
+      <span title="Loading task reference…" className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-1 py-0.5 align-baseline font-mono-ui text-[11px] text-muted-foreground">
         {displayKey || "…"}
       </span>
     );
   }
 
+  const truncated = r.title.length > 42 ? `${r.title.slice(0, 42)}…` : r.title;
+  const tip = taskRefTooltip(r.taskKey, r.title, r.status);
+
   return (
-    <span className="group/ref relative inline-flex align-baseline">
+    <span className="group/ref relative inline-flex max-w-full align-baseline">
       <Link
         href={`/teams/${r.teamSlug}/tasks/${r.id}`}
-        className="inline-flex items-center gap-1 rounded border border-border bg-card px-1 py-0.5 align-baseline text-[12px] font-medium text-foreground no-underline transition-colors hover:border-[hsl(var(--amber))] hover:bg-[hsl(var(--amber)/0.08)]"
+        title={tip}
+        className={cn(
+          "inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 align-baseline text-[12px] font-medium text-foreground no-underline transition-colors",
+          "hover:border-border hover:bg-muted/70",
+        )}
       >
-        <TaskTypeIcon type={r.type} size={12} />
-        <span className="font-mono-ui text-[11px] text-muted-foreground">{r.taskKey}</span>
+        <StatusIcon status={r.status} size={13} className="shrink-0" />
+        <span className="font-mono-ui shrink-0 text-[11px] text-muted-foreground">{r.taskKey}</span>
+        <span className={cn("min-w-0 truncate", statusTint(r.status))}>{truncated}</span>
       </Link>
       {/* Hover card */}
-      <span className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-64 rounded-lg border border-border bg-[hsl(var(--card-solid))] p-2.5 text-left shadow-xl group-hover/ref:block">
+      <span className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-72 rounded-lg border border-border bg-[hsl(var(--card-solid))] p-2.5 text-left shadow-xl group-hover/ref:block">
         <span className="mb-1 flex items-center gap-1.5">
           <TaskTypeIcon type={r.type} size={13} />
           <span className="font-mono-ui text-[11px] text-muted-foreground">{r.taskKey}</span>

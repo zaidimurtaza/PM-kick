@@ -1,7 +1,8 @@
 import type { Role } from "./types";
 import {
   getFileNode, listFileChildren, listTeamFileChildren, createFolder, createFileRecord,
-  deleteFileSubtree, renameFileNode, getProject, ensureProjectRoot, setFileStorageKey,
+  deleteFileSubtree, renameFileNode, getProject, ensureProjectRoot, ensureTeamRoot,
+  setFileStorageKey, linkTaskFile,
   type FileNode,
 } from "./store";
 import { sanitizeFileName } from "./file-storage";
@@ -228,6 +229,37 @@ export async function uploadProjectFile(input: {
   await setFileStorageKey(record.id, storagePath);
   record.storageKey = storagePath;
   return record;
+}
+
+/**
+ * Uploads a file into the team's file store and attaches it to a task in one
+ * step — powers drag/drop + paste attachments on the task page. The bytes land
+ * in the team's Files area (so they're browsable there too) and a task↔file link
+ * is created.
+ * @param {Object} input - Upload + task context
+ * @returns {Promise<void>} Resolves once uploaded and linked
+ */
+export async function uploadTaskFile(input: {
+  tenantId: string; teamId: string; taskId: string;
+  fileName: string; mimeType: string; data: Buffer; userId: string;
+}): Promise<void> {
+  if (input.data.length > MAX_FILE_BYTES) {
+    throw new Error(`File exceeds ${MAX_FILE_BYTES / (1024 * 1024)}MB limit`);
+  }
+  const mime = normalizeMime(input.mimeType) || "application/octet-stream";
+  if (!isAllowedMime(mime)) throw new Error("File type not allowed");
+
+  const rootId = await ensureTeamRoot(input.tenantId, input.teamId, input.userId);
+  const safeName = sanitizeFileName(input.fileName);
+  const record = await createFileRecord({
+    tenantId: input.tenantId, teamId: input.teamId, projectId: null, parentId: rootId,
+    name: safeName, mimeType: mime, sizeBytes: input.data.length, uploadedById: input.userId, storageKey: "",
+  });
+  if (!record) throw new Error("Failed to create file record");
+
+  const storagePath = await uploadToStorage(input.tenantId, `${record.id}/${safeName}`, input.data, mime);
+  await setFileStorageKey(record.id, storagePath);
+  await linkTaskFile(input.tenantId, input.taskId, record.id, input.userId);
 }
 
 /**

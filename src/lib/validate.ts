@@ -169,27 +169,28 @@ export function teamRoleFor(user: CurrentUser, teamId: string): TeamRole | null 
 }
 
 /**
- * Asserts the caller belongs to this team. Without this, `resolveAppRole`
- * promoting any team lead to a workspace-wide `pm` meant the lead of one team
- * could read and write every other team's backlog.
+ * Read access to a team. The workspace model is Linear/Jira-style: any member
+ * of the org may BROWSE any team in that org (the slug is always resolved within
+ * the caller's tenant before this runs), so a plain member isn't a dead account.
+ * A non-member reads as a `viewer`; the write helpers below still require real
+ * team membership, so this grants reading, never editing.
  * @param {CurrentUser} user - Session user
- * @param {string} teamId - Team id
- * @throws {ApiError} 403 when not a member
+ * @param {string} teamId - Team id (already confirmed to be in the caller's org)
+ * @returns {TeamRole} The caller's effective role for this team (>= viewer)
  */
 export function assertTeamAccess(user: CurrentUser, teamId: string): TeamRole {
-  const role = teamRoleFor(user, teamId);
-  if (!role) throw forbidden("You are not a member of this team");
-  return role;
+  return teamRoleFor(user, teamId) ?? "viewer";
 }
 
 /**
- * Asserts the caller may modify this team's work items. Team viewers are
- * read-only even though their org role may allow writes elsewhere.
- * @throws {ApiError} 403 when read-only
+ * Asserts the caller may modify this team's work items. Requires real membership
+ * as a contributor or lead — a browsing non-member (or a team viewer) is
+ * read-only. This is where cross-team write protection lives.
+ * @throws {ApiError} 403 when read-only / not a member
  */
 export function assertTeamWrite(user: CurrentUser, teamId: string): TeamRole {
-  const role = assertTeamAccess(user, teamId);
-  if (role === "viewer") throw forbidden("Read-only access to this team");
+  const role = teamRoleFor(user, teamId);
+  if (!role || role === "viewer") throw forbidden("You have read-only access to this team");
   return role;
 }
 
