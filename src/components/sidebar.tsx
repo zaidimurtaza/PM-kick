@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bot, LayoutDashboard, Receipt, LayoutGrid, BarChart3, Users, Settings,
-  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban, Inbox,
+  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban, Inbox, Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUser } from "./user-context";
@@ -179,6 +179,21 @@ export function Sidebar() {
         )}
 
         <div className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-2">
+          {user?.isPlatformAdmin && (
+            <Link
+              href="/admin"
+              className={cn(
+                SIDEBAR_LINK,
+                pathname.startsWith("/admin") ? SIDEBAR_LINK_ACTIVE : SIDEBAR_LINK_IDLE,
+              )}
+            >
+              <Shield size={15} className="opacity-70" />
+              <span className="flex-1">Platform Admin</span>
+              <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-600 ring-1 ring-violet-500/25">
+                Admin
+              </span>
+            </Link>
+          )}
           {user && canSeeNav(user.role as Role, "people") && (
             <Link
               href="/people"

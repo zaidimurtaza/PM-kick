@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getIntegrations, updateUserOrgRole, getUsers } from "@/lib/store";
 import { getOrganization, updateOrganization, createInvitation } from "@/lib/db/org.db.service";
+import { getOrgLimitsAndUsage } from "@/lib/db/billing.db.service";
+import { assertWithinLimit } from "@/lib/billing/limits.service";
 import { canAccess } from "@/lib/rbac";
 import {
   withAuth, readJson, requireString, requireEnum, optionalString, rateLimit,
@@ -114,6 +116,9 @@ export async function POST(request: Request) {
     const name = requireString(body.name, "name", 120);
     const email = requireString(body.email, "email", 320);
     const orgRole = body.orgRole ?? body.role ?? "member";
+
+    const { limits, usage } = await getOrgLimitsAndUsage(user.tenantId);
+    assertWithinLimit(limits, usage, "members");
 
     const invitation = await createInvitation({
       organizationId: user.tenantId,

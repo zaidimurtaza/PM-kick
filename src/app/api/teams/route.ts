@@ -3,6 +3,8 @@ import { getCurrentUser, forbiddenResponse, unauthorizedResponse, NeedsOnboardin
 import {
   getTeams, createTeam, getTasksByTeam, getEpicsByTeam, getSprintsByTeam,
 } from "@/lib/store";
+import { getOrgLimitsAndUsage } from "@/lib/db/billing.db.service";
+import { assertWithinLimit } from "@/lib/billing/limits.service";
 import { canAccess } from "@/lib/rbac";
 
 /**
@@ -56,6 +58,15 @@ export async function POST(request: Request) {
   if (user.role !== "admin" && user.role !== "pm") return forbiddenResponse();
   const body = await request.json();
   if (!body.name?.trim()) return NextResponse.json({ error: "Name required" }, { status: 400 });
+
+  const { limits, usage } = await getOrgLimitsAndUsage(user.tenantId);
+  try {
+    assertWithinLimit(limits, usage, "teams");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Team limit reached";
+    return NextResponse.json({ error: msg }, { status: 403 });
+  }
+
   const team = await createTeam(user.tenantId, body.name.trim(), user.id);
   return NextResponse.json({ team }, { status: 201 });
 }

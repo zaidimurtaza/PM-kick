@@ -7,6 +7,8 @@ import { withAuth, forbidden, badRequest, notFound, rateLimit, requireUuid, ApiE
 import {
   appendMessage, createConversation, deriveTitle, getConversation, updateConversation,
 } from "@/lib/db/agent.db.service";
+import { getOrgLimitsAndUsage } from "@/lib/db/billing.db.service";
+import { assertAgentAllowed } from "@/lib/billing/limits.service";
 import { canAccess } from "@/lib/rbac";
 import { buildAgentTools } from "@/lib/agent/tools";
 import { availableModels, resolveModel } from "@/lib/agent/models";
@@ -192,6 +194,9 @@ export async function POST(request: Request) {
   return withAuth(async (user) => {
     if (!canAccess(user.role, "agent")) throw forbidden();
     rateLimit(`agent:${user.id}`, AGENT_RATE_LIMIT, AGENT_RATE_WINDOW_MS);
+
+    const { limits, usage } = await getOrgLimitsAndUsage(user.tenantId);
+    assertAgentAllowed(limits, usage);
 
     let body: {
       messages?: unknown; model?: unknown; conversationId?: unknown;

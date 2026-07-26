@@ -453,7 +453,13 @@ export function buildAgentTools(user: CurrentUser) {
         // Same gate as POST /api/teams: admins and PMs only.
         if (user.role !== "admin" && user.role !== "pm") throw forbidden("Only admins and PMs can create teams");
         const team = await createTeam(orgId, name.trim(), user.id);
-        return { created: true, name: team.name, slug: team.slug };
+        return {
+          created: true,
+          name: team.name,
+          slug: team.slug,
+          taskPrefix: team.taskPrefix,
+          note: "New tasks in this team will use keys like PREFIX-1, PREFIX-2.",
+        };
       }),
     }),
 

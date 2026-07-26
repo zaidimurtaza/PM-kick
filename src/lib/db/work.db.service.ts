@@ -128,9 +128,70 @@ export async function getTeam(id: string): Promise<Team | null> {
   return row ? mapTeam(row) : null;
 }
 
+/**
+ * Derives a 3-character task-key prefix from a team name or slug.
+ * Mirrors migration 008: strip non-alphanumerics, take first three, upper-case.
+ * @param {string} name - Team display name
+ * @param {string} slug - Team slug fallback
+ * @returns {string} Prefix base such as "DES" or "TSK"
+ */
+function deriveTaskPrefixBase(name: string, slug: string): string {
+  const raw = (name.trim() || slug).replace(/[^A-Za-z0-9]/g, "");
+  const base = raw.slice(0, 3).toUpperCase();
+  return base || "TSK";
+}
+
+/**
+ * Picks a task-key prefix unique within the org (DES, DES2, …).
+ * @param {string} orgId - Tenant id
+ * @param {string} name - Team display name
+ * @param {string} slug - Team slug fallback
+ * @param {DbExecutor} [tx] - Optional transaction executor
+ * @returns {Promise<string>} Assigned prefix
+ */
+async function allocateTaskPrefix(orgId: string, name: string, slug: string, tx?: DbExecutor): Promise<string> {
+  const base = deriveTaskPrefixBase(name, slug);
+  let candidate = base;
+  let n = 1;
+  while (await dbOne(
+    "SELECT 1 FROM teams WHERE organization_id = $1 AND task_prefix = $2",
+    [orgId, candidate],
+    tx,
+  )) {
+    n += 1;
+    candidate = `${base}${n}`;
+  }
+  return candidate;
+}
+
+/**
+ * Ensures a team has a task prefix before allocating keys. Repairs legacy rows
+ * created before createTeam stamped task_prefix.
+ * @param {string} orgId - Tenant id
+ * @param {string} teamId - Team id
+ * @param {DbExecutor} tx - Transaction executor (must hold row lock)
+ * @returns {Promise<string>} The team's task prefix
+ */
+async function ensureTeamTaskPrefix(orgId: string, teamId: string, tx: DbExecutor): Promise<string> {
+  const row = await dbOne<{ task_prefix: string | null; name: string; slug: string }>(
+    "SELECT task_prefix, name, slug FROM teams WHERE id = $1 AND organization_id = $2",
+    [teamId, orgId],
+    tx,
+  );
+  if (!row) throw new Error("Team not found");
+  if (row.task_prefix) return row.task_prefix;
+  const prefix = await allocateTaskPrefix(orgId, row.name, row.slug, tx);
+  await dbQuery("UPDATE teams SET task_prefix = $2 WHERE id = $1", [teamId, prefix], tx);
+  return prefix;
+}
+
+/** Team row returned from createTeam, including the assigned task-key prefix. */
+export type CreatedTeam = Team & { taskPrefix: string };
+
 /** Creates team and adds creator as lead. */
-export async function createTeam(orgId: string, name: string, creatorId: string): Promise<Team> {
-  const base = slugify(name);
+export async function createTeam(orgId: string, name: string, creatorId: string): Promise<CreatedTeam> {
+  const trimmed = name.trim();
+  const base = slugify(trimmed);
   let slug = base;
   let i = 0;
   while (await dbOne("SELECT 1 FROM teams WHERE organization_id = $1 AND slug = $2", [orgId, slug])) {
@@ -138,10 +199,12 @@ export async function createTeam(orgId: string, name: string, creatorId: string)
     slug = `${base}-${i}`;
   }
   return withTransaction(async (tx) => {
+    const taskPrefix = await allocateTaskPrefix(orgId, trimmed, slug, tx);
     const row = await dbOne<{ id: string; organization_id: string; name: string; slug: string }>(
-      `INSERT INTO teams (organization_id, name, slug) VALUES ($1, $2, $3)
+      `INSERT INTO teams (organization_id, name, slug, task_prefix, task_counter)
+       VALUES ($1, $2, $3, $4, 0)
        RETURNING id, organization_id, name, slug`,
-      [orgId, name.trim(), slug],
+      [orgId, trimmed, slug, taskPrefix],
       tx,
     );
     if (!row) throw new Error("Failed to create team");
@@ -150,7 +213,7 @@ export async function createTeam(orgId: string, name: string, creatorId: string)
       [row.id, creatorId],
       tx,
     );
-    return mapTeam(row);
+    return Object.assign(mapTeam(row), { taskPrefix });
   });
 }
 
@@ -564,6 +627,8 @@ export async function createTask(orgId: string, data: {
     );
     const rank = (top?.min_rank != null ? Number(top.min_rank) : 0) - 1000;
 
+    await ensureTeamTaskPrefix(orgId, data.teamId, tx);
+
     // Allocate the next human key by advancing the team's counter under the row
     // lock the UPDATE...RETURNING takes — concurrent creates can't collide.
     const seqRow = await dbOne<{ task_counter: number; task_prefix: string }>(
@@ -571,7 +636,7 @@ export async function createTask(orgId: string, data: {
       [data.teamId],
       tx,
     );
-    if (!seqRow) throw new Error("Team not found");
+    if (!seqRow?.task_prefix) throw new Error("Team task prefix missing after allocation");
     const taskNumber = seqRow.task_counter;
     const taskKey = `${seqRow.task_prefix}-${taskNumber}`;
 

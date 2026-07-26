@@ -312,4 +312,6 @@ export interface CurrentUser {
   tenantName?: string;
   teamIds: string[];
   teams?: { id: string; name: string; slug: string; role: TeamRole }[];
+  /** True when email is in PLATFORM_ADMIN_EMAILS (server-computed). */
+  isPlatformAdmin?: boolean;
 }

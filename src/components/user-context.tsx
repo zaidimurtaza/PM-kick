@@ -14,6 +14,7 @@ export interface CurrentUser {
   tenantName?: string;
   teamIds?: string[];
   needsOnboarding?: boolean;
+  isPlatformAdmin?: boolean;
 }
 
 interface UserContextValue {

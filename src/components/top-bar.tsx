@@ -34,6 +34,11 @@ export function TopBar() {
           {user && (
             <div className="truncate text-[11px] text-muted-foreground">
               Viewing as {ROLE_LABELS[user.role] || user.role}
+              {user.isPlatformAdmin && (
+                <span className="ml-1.5 inline-flex rounded bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-600 ring-1 ring-violet-500/20">
+                  Admin
+                </span>
+              )}
             </div>
           )}
         </div>

@@ -50,6 +50,22 @@ after(async () => {
 });
 
 describe("task keys", () => {
+  test("createTeam assigns a unique task prefix automatically", async () => {
+    const { createTeam } = await import("../../src/lib/db/work.db.service.ts");
+    const team = await createTeam(orgId, "Design & Content", userId);
+    const row = await dbOne<{ task_prefix: string }>(
+      "SELECT task_prefix FROM teams WHERE id = $1",
+      [team.id],
+    );
+    assert.ok(row?.task_prefix, "new teams must get a task prefix");
+    assert.notEqual(row.task_prefix, "null");
+
+    const epic = await createEpic(orgId, { teamId: team.id, title: "Design Epic" });
+    const task = await createTask(orgId, { title: "Token work", teamId: team.id, epicId: epic!.id, ownerId: userId });
+    assert.match(task.taskKey, new RegExp(`^${row.task_prefix}-\\d+$`));
+    assert.ok(!task.taskKey.startsWith("null-"), "task keys must not use a null prefix");
+  });
+
   test("keys are sequential per team and carry the team prefix", async () => {
     const a = await createTask(orgId, { title: "First", teamId, epicId, ownerId: userId });
     const b = await createTask(orgId, { title: "Second", teamId, epicId, ownerId: userId });
