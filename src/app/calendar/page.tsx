@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageShell } from "@/components/page-shell";
 import { LoadingState, AccessDenied } from "@/components/ui";
@@ -11,6 +11,15 @@ import { canAccess } from "@/lib/rbac";
 import type { Role } from "@/lib/types";
 
 export default function CalendarPage() {
+  // useSearchParams must sit under a Suspense boundary for static prerender.
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <CalendarPageInner />
+    </Suspense>
+  );
+}
+
+function CalendarPageInner() {
   const { user, loading: userLoading } = useUser();
   const params = useSearchParams();
   const [toast, setToast] = useState<string | null>(null);
