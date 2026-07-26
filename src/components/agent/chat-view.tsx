@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { AgentChart } from "./agent-chart";
+import { FileThumbnail, isImageFile } from "./file-thumbnail";
 import { ToolActivity } from "./tool-activity";
 import type { AgentUIMessage, ChartSpec } from "@/lib/agent/types";
 
@@ -50,11 +51,12 @@ function UserTurn({ message }: { message: AgentUIMessage }) {
     .map(p => p.text)
     .join("");
   const refs = message.metadata?.references ?? [];
+  const files = message.metadata?.attachments ?? [];
 
   return (
     <div className="flex justify-end">
       <div className="flex max-w-[88%] flex-col items-end gap-2">
-        {refs.length > 0 && (
+        {(refs.length > 0 || files.length > 0) && (
           <div className="flex flex-wrap justify-end gap-1.5">
             {refs.map(r => (
               <span
@@ -63,6 +65,19 @@ function UserTurn({ message }: { message: AgentUIMessage }) {
               >
                 <span className="text-[9px] uppercase tracking-wide text-muted-foreground">{r.kind}</span>
                 {r.label}
+              </span>
+            ))}
+            {files.map(f => (
+              <span
+                key={f.fileId}
+                className="inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-2.5 text-[11px] font-medium text-foreground"
+              >
+                {isImageFile(f.mimeType, f.name) ? (
+                  <FileThumbnail fileId={f.fileId} name={f.name} className="h-5 w-5 rounded-full" />
+                ) : (
+                  <span className="text-[9px] uppercase tracking-wide text-muted-foreground px-1">file</span>
+                )}
+                <span className="max-w-[120px] truncate">{f.name}</span>
               </span>
             ))}
           </div>

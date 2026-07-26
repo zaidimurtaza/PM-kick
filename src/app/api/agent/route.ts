@@ -13,6 +13,7 @@ import { canAccess } from "@/lib/rbac";
 import { buildAgentTools } from "@/lib/agent/tools";
 import { availableModels, resolveModel } from "@/lib/agent/models";
 import { enrichReferenceContext, type TurnReference } from "@/lib/agent/reference-context";
+import { enrichAttachments, injectFilePartsIntoMessages, type EnrichedAttachment } from "@/lib/agent/file-enrichment";
 import type { AgentUIMessage } from "@/lib/agent/types";
 import type { CurrentUser } from "@/lib/types";
 
@@ -38,12 +39,14 @@ const MAX_STEPS = 12;
 interface TurnAttachment {
   fileId: string;
   name: string;
+  mimeType?: string;
   excerpt?: string;
+  source?: "upload" | "existing";
 }
 
 const REF_KINDS = new Set(["task", "sprint", "epic", "project", "person", "team"]);
 const MAX_REFS = 10;
-const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENTS = 3;
 const MAX_EXCERPT_CHARS = 8_000;
 
 /** Clamps a client-supplied string before it reaches the prompt. */
@@ -79,7 +82,9 @@ function parseAttachments(raw: unknown): TurnAttachment[] {
     .map(a => ({
       fileId: clamp(a.fileId, 64),
       name: clamp(a.name, 300),
+      mimeType: clamp(a.mimeType, 120) || undefined,
       excerpt: clamp(a.excerpt, MAX_EXCERPT_CHARS) || undefined,
+      source: a.source === "existing" ? "existing" as const : a.source === "upload" ? "upload" as const : undefined,
     }))
     .filter(a => a.fileId && a.name);
 }
@@ -88,7 +93,7 @@ function parseAttachments(raw: unknown): TurnAttachment[] {
  * Renders the turn's side-channel context as a prompt section. Kept out of the
  * user's message so the transcript stays readable.
  */
-function turnContext(enrichedLines: string[], attachments: TurnAttachment[]): string {
+function turnContext(enrichedLines: string[], attachments: EnrichedAttachment[]): string {
   if (enrichedLines.length === 0 && attachments.length === 0) return "";
   const lines: string[] = ["\n\nCONTEXT ATTACHED TO THE CURRENT MESSAGE"];
 
@@ -102,16 +107,22 @@ function turnContext(enrichedLines: string[], attachments: TurnAttachment[]): st
 
   if (attachments.length > 0) {
     lines.push(
-      "The user attached these workspace files (use attach_file_to_task to link one to a task):",
-      ...attachments.map(a =>
-        `- ${a.name} — fileId: ${a.fileId}${a.excerpt ? `\n  Contents:\n\`\`\`\n${a.excerpt}\n\`\`\`` : ""}`),
+      "The user attached workspace files to this message. Their contents are inlined in the user message (text excerpts and/or native file parts for images/PDFs). Read them carefully and answer about their content.",
+      ...attachments.map(a => {
+        const modes = [
+          a.filePart ? "visual/document" : null,
+          a.textExcerpt ? "text excerpt" : null,
+        ].filter(Boolean).join(" + ") || "metadata only";
+        return `- ${a.name} (fileId: ${a.fileId}, ${modes})${a.note ? ` — ${a.note}` : ""}`;
+      }),
+      "Use attach_file_to_task to link a file to a task when the user asks — use the fileId from this list.",
     );
   }
 
   return lines.join("\n");
 }
 
-function systemPrompt(user: CurrentUser, enrichedLines: string[], attachments: TurnAttachment[]): string {
+function systemPrompt(user: CurrentUser, enrichedLines: string[], attachments: EnrichedAttachment[]): string {
   const teams = user.teams?.map(t => `${t.name} (slug: ${t.slug}, your role: ${t.role})`).join("; ") || "none";
   return `You are Pulse, the AI copilot inside the "${user.tenantName ?? "Pulse"}" project-management workspace.
 
@@ -136,6 +147,14 @@ Then use link_tasks when a dependency was described ("X is blocked by Y"), and w
 If a required detail is genuinely missing and cannot be inferred, ask ONE focused question rather than creating something hollow.
 - Format answers with GitHub-flavored Markdown: short tables for lists, bold for key figures. Task keys like ENG-142 render as clickable chips — always mention keys.
 - When the user asks for a visual, or a distribution/comparison would be clearer as a picture, call render_chart with REAL data you fetched — never fabricated numbers.
+- CALENDAR: Use calendar tools for scheduling, availability, and "what meetings do I have". Never invent meeting times or attendees.
+  - Call get_calendar_status before schedule_meeting; if not connected, tell the user to connect at Calendar → Connect Google (/calendar).
+  - For "find a time" / "when is everyone free": get_team_availability or suggest_meeting_times, then confirm with the user before schedule_meeting.
+  - For schedule_meeting: confirm title, time (with timezone if ambiguous), and attendee list unless the user gave all details explicitly.
+  - list_calendar_events accepts ISO datetimes or YYYY-MM-DD. Default to my filter unless user asks for team/all view.
+  - respond_to_meeting needs pulseEventId (UUID) from list results — not the google: prefixed id.
+- ATTACHED FILES: When the user attaches files, their content is in the message (text and/or image/PDF parts). Analyze what they sent — summarize, extract data, answer questions about it. For images describe what you see; for PDFs/docs read the extracted text. Never claim you cannot see an attached file without checking the message content first.
+  - To link an attached file to a task, call attach_file_to_task with the task key and the fileId from CONTEXT ATTACHED — no upload needed.
 - Be concise. Lead with the answer, not with what you did. Never restate raw ids in the reply — the user sees what they linked.${turnContext(enrichedLines, attachments)}`;
 }
 
@@ -231,6 +250,8 @@ export async function POST(request: Request) {
       conversationId = created.id;
     }
 
+    const parsedAttachments = parseAttachments(body.attachments);
+
     if (lastUserMessage) {
       await appendMessage({
         id: lastUserMessage.id,
@@ -238,17 +259,35 @@ export async function POST(request: Request) {
         orgId: user.tenantId,
         role: "user",
         parts: lastUserMessage.parts,
-        metadata: lastUserMessage.metadata,
+        metadata: {
+          ...lastUserMessage.metadata,
+          attachments: parsedAttachments.map(a => ({
+            fileId: a.fileId,
+            name: a.name,
+            mimeType: a.mimeType,
+            source: a.source,
+          })),
+        },
       });
     }
 
     const parsedReferences = parseReferences(body.references);
     const enrichedReferenceLines = await enrichReferenceContext(user.tenantId, parsedReferences);
 
+    const enrichedAttachments = await enrichAttachments(user, parsedAttachments);
+    const supportsMultimodal = !!(info.supportsVision || info.supportsDocuments);
+
+    const baseModelMessages = await convertToModelMessages(messages, {
+      tools, ignoreIncompleteToolCalls: true,
+    });
+    const modelMessages = injectFilePartsIntoMessages(
+      baseModelMessages, enrichedAttachments, supportsMultimodal,
+    );
+
     const result = streamText({
       model,
-      system: systemPrompt(user, enrichedReferenceLines, parseAttachments(body.attachments)),
-      messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
+      system: systemPrompt(user, enrichedReferenceLines, enrichedAttachments),
+      messages: modelMessages,
       tools,
       stopWhen: isStepCount(MAX_STEPS),
       onError: ({ error }) => console.error("[agent] stream error:", error),

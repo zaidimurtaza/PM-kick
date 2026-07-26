@@ -113,7 +113,9 @@ export interface Story {
 
 export type Task = Story;
 
-export type NotificationType = "assigned" | "mentioned" | "commented" | "status_changed" | "linked";
+export type NotificationType =
+  | "assigned" | "mentioned" | "commented" | "status_changed" | "linked"
+  | "calendar_invite" | "calendar_updated" | "calendar_reminder";
 
 export interface AppNotification {
   id: string;
@@ -124,6 +126,7 @@ export interface AppNotification {
   taskKey: string | null;
   taskTitle: string | null;
   teamSlug: string | null;
+  calendarEventId: string | null;
   readAt: string | null;
   createdAt: string;
 }

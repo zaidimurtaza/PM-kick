@@ -3,6 +3,8 @@ uploads/
 
 # env files contain real secrets — never commit
 .env
+.env.local
+.env.*.local
 .env.*
 !.env.example
 
@@ -11,3 +13,12 @@ uploads/
 out/
 node_modules/
 *.tsbuildinfo
+
+# logs & local tooling
+npm-debug.log*
+*.log
+.vercel/
+
+# OS / editor
+.DS_Store
+Thumbs.db

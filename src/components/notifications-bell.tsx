@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, AtSign, MessageSquare, RefreshCw, Link2, UserPlus, CheckCheck } from "lucide-react";
+import { Bell, AtSign, MessageSquare, RefreshCw, Link2, UserPlus, CheckCheck, CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUser } from "./user-context";
+import { FloatingPortal, useFloatingDismiss } from "./floating-panel";
 import { UserAvatar } from "./pm-badges";
 import type { AppNotification, NotificationType } from "@/lib/types";
 
@@ -17,6 +18,9 @@ const TYPE_ICON: Record<NotificationType, { icon: typeof Bell; className: string
   commented: { icon: MessageSquare, className: "text-blue-600 dark:text-blue-400" },
   status_changed: { icon: RefreshCw, className: "text-emerald-600 dark:text-emerald-400" },
   linked: { icon: Link2, className: "text-cyan-600 dark:text-cyan-400" },
+  calendar_invite: { icon: CalendarDays, className: "text-[hsl(var(--amber))]" },
+  calendar_updated: { icon: CalendarDays, className: "text-blue-600 dark:text-blue-400" },
+  calendar_reminder: { icon: CalendarDays, className: "text-emerald-600 dark:text-emerald-400" },
 };
 
 /** Compact "2m", "3h", "5d" style relative time. */
@@ -60,6 +64,7 @@ export function NotificationsBell() {
   const { user } = useUser();
   const router = useRouter();
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -100,21 +105,16 @@ export function NotificationsBell() {
     };
   }, [open]);
 
-  // Close on outside-click or Escape.
+  useFloatingDismiss(open, () => setOpen(false), ref, panelRef);
+
+  // Close on Escape.
   useEffect(() => {
     if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
-    document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
   if (!user) return null;
@@ -137,6 +137,8 @@ export function NotificationsBell() {
     }
     if (n.taskId && n.teamSlug) {
       router.push(`/teams/${n.teamSlug}/tasks/${n.taskId}`);
+    } else if (n.calendarEventId) {
+      router.push(n.teamSlug ? `/teams/${n.teamSlug}/calendar` : "/calendar");
     }
   }
 
@@ -175,7 +177,8 @@ export function NotificationsBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-[hsl(var(--card-solid))] shadow-lg">
+        <FloatingPortal open={open} anchorRef={ref} panelRef={panelRef} width={360} align="right" zIndex={280}>
+          <div className="flex max-h-full flex-col overflow-hidden rounded-xl border border-border bg-[hsl(var(--card-solid))] shadow-lg">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               Notifications
@@ -255,7 +258,8 @@ export function NotificationsBell() {
               </ul>
             )}
           </div>
-        </div>
+          </div>
+        </FloatingPortal>
       )}
     </div>
   );

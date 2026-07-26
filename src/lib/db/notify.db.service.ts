@@ -109,12 +109,15 @@ export async function getNotifications(orgId: string, userId: string, opts?: { u
   const clauses = ["n.organization_id = $1", "n.user_id = $2"];
   if (opts?.unreadOnly) clauses.push("n.read_at IS NULL");
   const rows = await dbQuery<Record<string, unknown>>(
-    `SELECT n.id, n.type, n.body, n.task_id, n.read_at, n.created_at,
-            a.full_name AS actor_name, t.task_key, t.title AS task_title, tm.slug AS team_slug
+    `SELECT n.id, n.type, n.body, n.task_id, n.calendar_event_id, n.read_at, n.created_at,
+            a.full_name AS actor_name, t.task_key, t.title AS task_title, tm.slug AS team_slug,
+            ce.title AS calendar_title, tm2.slug AS calendar_team_slug
      FROM notifications n
      LEFT JOIN profiles a ON a.id = n.actor_id
      LEFT JOIN tasks t ON t.id = n.task_id
      LEFT JOIN teams tm ON tm.id = t.team_id
+     LEFT JOIN calendar_events ce ON ce.id = n.calendar_event_id
+     LEFT JOIN teams tm2 ON tm2.id = ce.team_id
      WHERE ${clauses.join(" AND ")}
      ORDER BY n.created_at DESC LIMIT ${limit}`,
     [orgId, userId],
@@ -127,7 +130,8 @@ export async function getNotifications(orgId: string, userId: string, opts?: { u
     taskId: (r.task_id as string) ?? null,
     taskKey: (r.task_key as string) ?? null,
     taskTitle: (r.task_title as string) ?? null,
-    teamSlug: (r.team_slug as string) ?? null,
+    teamSlug: (r.team_slug as string) ?? (r.calendar_team_slug as string) ?? null,
+    calendarEventId: (r.calendar_event_id as string) ?? null,
     readAt: r.read_at ? String(r.read_at) : null,
     createdAt: String(r.created_at),
   }));

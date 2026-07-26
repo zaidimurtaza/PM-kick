@@ -4,6 +4,7 @@ import {
   getTeams, getEpicActualSpend, getEpicsByTeam, getTasksByTeam,
   getPortfolioHealthSummary, getAllProjects,
 } from "@/lib/store";
+import { getUpcomingForUser } from "@/lib/db/calendar.db.service";
 import { canAccess } from "@/lib/rbac";
 
 /**
@@ -42,6 +43,7 @@ export async function GET() {
 
   const health = await getPortfolioHealthSummary(user.tenantId);
   const projects = (await getAllProjects(user.tenantId)).length;
+  const upcomingEvents = await getUpcomingForUser(user.tenantId, user.id);
 
-  return NextResponse.json({ teams, health, projectCount: projects });
+  return NextResponse.json({ teams, health, projectCount: projects, upcomingEvents });
 }

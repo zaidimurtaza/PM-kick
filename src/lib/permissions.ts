@@ -19,6 +19,7 @@ const ALL_ROLES: Role[] = ["pm", "engineer", "viewer", "admin"];
 const NAV_ACCESS: Record<string, Role[] | "all"> = {
   agent: "all",
   "my-work": "all",
+  calendar: ALL_ROLES,
   dashboard: ALL_ROLES,
   projects: ALL_ROLES,
   portfolio: ALL_ROLES,

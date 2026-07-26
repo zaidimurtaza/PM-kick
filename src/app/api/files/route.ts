@@ -4,7 +4,7 @@ import {
   ensureProjectRoot, getTeamBySlug, ensureTeamRoot, listTeamFileChildren, getProject, type FileNode,
 } from "@/lib/store";
 import { canAccess } from "@/lib/rbac";
-import { createProjectFolder, uploadProjectFile, canMutateFiles } from "@/lib/files.service";
+import { createProjectFolder, uploadProjectFile, uploadTeamFile, canMutateFiles } from "@/lib/files.service";
 import {
   withAuth, readJson, requireString, requireUuid, optionalUuid, forbidden, notFound, badRequest,
   assertTeamAccess,
@@ -104,16 +104,33 @@ export async function POST(request: Request) {
 
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData();
-      const projectId = requireUuid(form.get("projectId"), "projectId");
-      const parentId = form.get("parentId") ? requireUuid(form.get("parentId"), "parentId") : null;
+      const teamSlug = new URL(request.url).searchParams.get("team");
       const file = form.get("file");
       if (!(file instanceof File)) throw badRequest("file is required");
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const parentId = form.get("parentId") ? requireUuid(form.get("parentId"), "parentId") : null;
 
+      if (teamSlug) {
+        const team = await getTeamBySlug(user.tenantId, teamSlug);
+        if (!team) throw notFound("Team not found");
+        assertTeamAccess(user, team.id);
+        const node = await uploadTeamFile({
+          tenantId: user.tenantId,
+          teamId: team.id,
+          parentId,
+          fileName: file.name,
+          mimeType: file.type || "application/octet-stream",
+          data: buffer,
+          userId: user.id,
+        });
+        return NextResponse.json({ item: await enrichNode(node) }, { status: 201 });
+      }
+
+      const projectId = requireUuid(form.get("projectId"), "projectId");
       const project = await getProject(projectId);
       if (!project || project.tenantId !== user.tenantId) throw notFound("Project not found");
       assertTeamAccess(user, project.teamId);
 
-      const buffer = Buffer.from(await file.arrayBuffer());
       const node = await uploadProjectFile({
         tenantId: user.tenantId,
         projectId,

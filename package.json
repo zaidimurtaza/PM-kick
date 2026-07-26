@@ -32,6 +32,7 @@
     "ai": "^7.0.37",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.12",
+    "googleapis": "^173.0.0",
     "lucide-react": "^1.24.0",
     "mammoth": "^1.12.0",
     "next": "16.2.10",

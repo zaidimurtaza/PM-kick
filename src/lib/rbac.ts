@@ -17,6 +17,7 @@ export const PERMISSIONS = {
   team: { admin: "full", pm: "full", engineer: "own_row_only", viewer: "read_only" },
   agent: { admin: "all_in_scope", pm: "all_in_scope", engineer: "own_tasks_backlog", viewer: "read_only" },
   dashboard: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
+  calendar: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
   teams: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },
   settings: { admin: true, pm: false, engineer: false, viewer: false },
   files: { admin: "full", pm: "full", engineer: "full", viewer: "read_only" },

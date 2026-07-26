@@ -34,6 +34,17 @@ export const PAGE_META: Record<string, PageMeta> = {
     ],
     hint: "Assigned to you and not yet done · newest work appears as it's assigned",
   },
+  calendar: {
+    title: "Calendar",
+    subtitle: "Your schedule and team availability",
+    guide: "Connect Google Calendar to see your events alongside the team. Schedule meetings, invite teammates, and respond Accept / Decline like Google Calendar.",
+    steps: [
+      "Connect Google Calendar from the banner or Settings",
+      "Filter: My events, All, or specific team members",
+      "Click a time slot or Create to schedule a meeting with Google Meet",
+    ],
+    hint: "Each team also has its own Calendar under Teams in the sidebar",
+  },
   dashboard: {
     title: "Dashboard",
     subtitle: "Overview across teams and projects",

@@ -9,3 +9,4 @@ export * from "./db/work.db.service";
 export * from "./db/support.db.service";
 export * from "./db/pm.db.service";
 export * from "./db/notify.db.service";
+export * from "./db/calendar.db.service";

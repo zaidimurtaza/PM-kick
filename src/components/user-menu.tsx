@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, LogOut, Settings, Users } from "lucide-react";
 import { useUser } from "./user-context";
 import { cn } from "@/lib/utils";
+import { FloatingPortal, useFloatingDismiss } from "./floating-panel";
 
 const ROLE_LABELS: Record<string, string> = {
   admin: "Org Admin",
@@ -22,14 +23,9 @@ export function UserMenu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+  useFloatingDismiss(open, () => setOpen(false), ref, panelRef);
 
   async function signOut() {
     await fetch("/api/me", { method: "DELETE" });
@@ -55,7 +51,8 @@ export function UserMenu() {
         <ChevronDown size={14} className={cn("text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg">
+        <FloatingPortal open={open} anchorRef={ref} panelRef={panelRef} width={224} align="right" zIndex={280}>
+          <div className="w-56 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg">
           <div className="border-b border-border px-4 py-2.5">
             <div className="text-sm font-medium">{user.name}</div>
             <div className="text-xs text-muted-foreground">{user.email}</div>
@@ -78,7 +75,8 @@ export function UserMenu() {
           >
             <LogOut size={14} /> Sign out
           </button>
-        </div>
+          </div>
+        </FloatingPortal>
       )}
     </div>
   );

@@ -26,6 +26,7 @@ import type {
   Lane, LabelColor, Project, ProjectStatus, SprintStatus, Story, StoryStatus,
   Team, TaskLinkType, TaskType, TeamRole,
 } from "@/lib/types";
+import { buildCalendarTools } from "@/lib/agent/calendar-tools";
 
 /**
  * The agent's tool surface. Every tool receives the session user via closure
@@ -77,6 +78,7 @@ function guarded<A>(fn: (args: A) => Promise<unknown>): (args: A) => Promise<unk
       return await fn(args);
     } catch (e) {
       if (e instanceof ApiError) return { error: e.message };
+      if (e instanceof Error && e.message) return { error: e.message };
       const code = (e as { code?: string } | null)?.code;
       if (code === "23505") return { error: "That record already exists" };
       if (code === "23503") return { error: "A referenced record does not exist" };
@@ -723,10 +725,10 @@ export function buildAgentTools(user: CurrentUser) {
     }),
 
     attach_file_to_task: tool({
-      description: "Attach an already-uploaded workspace file to a task. Use list_files first to find the file id.",
+      description: "Link an existing workspace file to a task. Use fileId from files the user attached to the message (shown in CONTEXT ATTACHED) or from list_files on a task.",
       inputSchema: z.object({
         key: z.string().describe("Task key like ENG-142"),
-        fileId: z.string().describe("File node id from list_files"),
+        fileId: z.string().describe("Workspace file node id (from attached files or list_files)"),
       }),
       execute: guarded(async ({ key, fileId }) => {
         const story = await resolveTask(user, key);
@@ -947,6 +949,15 @@ export function buildAgentTools(user: CurrentUser) {
     }),
 
     // ------------------------------------------------------------------ chart
+
+    ...buildCalendarTools({
+      user,
+      orgId,
+      guarded,
+      resolveTeam,
+      resolveMember,
+      capList,
+    }),
 
     render_chart: tool({
       description: "Render a chart in the chat UI from data you gathered with other tools. Use for distributions, comparisons, or trends (e.g. tasks by status, budget vs spend). Data must come from tool results, never invented.",

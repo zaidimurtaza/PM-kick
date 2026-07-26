@@ -26,5 +26,6 @@ export const TEAM_NAV_ITEMS = [
   { key: "epics", label: "Epics", path: "epics", navKey: "teams" },
   { key: "sprints", label: "Sprints", path: "sprints", navKey: "sprints" },
   { key: "tasks", label: "Tasks", path: "tasks", navKey: "teams" },
+  { key: "calendar", label: "Calendar", path: "calendar", navKey: "calendar" },
   { key: "files", label: "Files", path: "files", navKey: "files" },
 ] as const;

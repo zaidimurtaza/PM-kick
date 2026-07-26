@@ -7,6 +7,7 @@ import { PAGE_META } from "@/lib/page-meta";
 import { useUser } from "@/components/user-context";
 import { RatesPanel } from "@/components/rates-panel";
 import { LabelsPanel } from "@/components/labels-panel";
+import { CalendarSettingsPanel } from "@/components/calendar/calendar-app";
 
 interface Tenant { id: string; name: string; plan: string; }
 interface UserRow {
@@ -121,6 +122,11 @@ export default function SettingsPage() {
       <RatesPanel />
 
       <LabelsPanel />
+
+      <section className="mb-8">
+        <SectionTitle>Calendar</SectionTitle>
+        <CalendarSettingsPanel />
+      </section>
 
       <section className="mb-8">
         <SectionTitle action={<Button size="sm" onClick={() => setShowInvite(true)}>+ Invite user</Button>}>Users & roles</SectionTitle>

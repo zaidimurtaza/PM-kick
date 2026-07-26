@@ -20,6 +20,8 @@ export interface AgentMessageMetadata {
   totalTokens?: number;
   /** Records linked via "/" or "@" on a user turn — shown as chips in the transcript. */
   references?: LinkedReference[];
+  /** Workspace files attached to this turn. */
+  attachments?: AgentAttachmentMeta[];
 }
 
 export type AgentUIMessage = UIMessage<AgentMessageMetadata>;
@@ -30,6 +32,17 @@ export interface AgentModelInfo {
   id: string;
   label: string;
   provider: "anthropic" | "google" | "groq";
+  /** Can read images and PDFs natively when attached to a message. */
+  supportsVision?: boolean;
+  supportsDocuments?: boolean;
+}
+
+/** File attached to an agent message turn. */
+export interface AgentAttachmentMeta {
+  fileId: string;
+  name: string;
+  mimeType?: string;
+  source?: "upload" | "existing";
 }
 
 /** Chart request emitted by the `render_chart` tool; drawn client-side with recharts. */

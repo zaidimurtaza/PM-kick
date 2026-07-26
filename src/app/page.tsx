@@ -33,7 +33,7 @@ export default function AgentPage() {
 
   const [models, setModels] = useState<AgentModelInfo[] | null>(null);
   const [model, setModel] = useState("");
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [agentTeams, setAgentTeams] = useState<{ slug: string; name: string }[]>([]);
 
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<AgentUIMessage>({
     transport: new DefaultChatTransport({ api: "/api/agent" }),
@@ -68,14 +68,12 @@ export default function AgentPage() {
       })
       .catch(() => setModels([]));
 
-    // Attachments need somewhere to live; the first visible project is the
-    // default target, and the paperclip stays disabled when there is none.
-    fetch("/api/files")
-      .then(r => (r.ok ? r.json() : { projects: [] }))
-      .then((d: { projects?: { projectId: string }[] }) => {
-        setProjectId(d.projects?.[0]?.projectId ?? null);
+    fetch("/api/teams")
+      .then(r => (r.ok ? r.json() : { teams: [] }))
+      .then((d: { teams?: { slug: string; name: string }[] }) => {
+        setAgentTeams((d.teams ?? []).map(t => ({ slug: t.slug, name: t.name })));
       })
-      .catch(() => setProjectId(null));
+      .catch(() => setAgentTeams([]));
   }, []);
 
   // Once a turn settles, pull fresh titles and token totals.
@@ -138,17 +136,47 @@ export default function AgentPage() {
 
     const linked = references.map(r => ({ kind: r.kind, id: r.id, label: r.label, hint: r.hint }));
 
+    const hasBinary = attachments.some(a =>
+      /\.(pdf|png|jpe?g|gif|webp)$/i.test(a.name)
+      || a.mimeType?.startsWith("image/")
+      || a.mimeType === "application/pdf",
+    );
+    let activeModel = model;
+    if (hasBinary && models?.length) {
+      const current = models.find(m => m.id === model);
+      if (current && !current.supportsVision) {
+        const vision = models.find(m => m.supportsVision);
+        if (vision) activeModel = vision.id;
+      }
+    }
+
     void sendMessage(
       {
-        text: text || `About ${linked.map(r => r.label).join(", ")}`,
-        metadata: { references: linked },
+        text: text || (attachments.length
+          ? `Review the attached file${attachments.length > 1 ? "s" : ""}`
+          : `About ${linked.map(r => r.label).join(", ")}`),
+        metadata: {
+          references: linked,
+          attachments: attachments.map(a => ({
+            fileId: a.fileId,
+            name: a.name,
+            mimeType: a.mimeType,
+            source: a.source,
+          })),
+        },
       },
       {
         body: {
-          model,
+          model: activeModel,
           conversationId: id,
           references: linked,
-          attachments: attachments.map(a => ({ fileId: a.fileId, name: a.name, excerpt: a.excerpt })),
+          attachments: attachments.map(a => ({
+            fileId: a.fileId,
+            name: a.name,
+            mimeType: a.mimeType,
+            excerpt: a.excerpt,
+            source: a.source,
+          })),
         },
       },
     );
@@ -210,17 +238,17 @@ export default function AgentPage() {
       )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-[hsl(var(--card-solid))]/80 px-4 py-3 backdrop-blur sm:px-6">
-          <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-semibold text-foreground">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-[hsl(var(--card-solid))]/80 px-4 py-1.5 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-baseline gap-2 truncate">
+            <h1 className="truncate text-sm font-semibold leading-tight text-foreground">
               {conversations.find(c => c.id === conversationId)?.title ?? "Agent"}
             </h1>
-            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-              Acts as you · {user.team || "your workspace"} · only what your role allows
-            </p>
+            <span className="hidden truncate text-[11px] leading-tight text-muted-foreground sm:inline">
+              · Acts as you · {user.team || "your workspace"} · only what your role allows
+            </span>
           </div>
           {sessionTokens > 0 && (
-            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="Tokens used in this conversation">
+            <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground" title="Tokens used in this conversation">
               {sessionTokens.toLocaleString()} tokens
             </span>
           )}
@@ -257,7 +285,7 @@ export default function AgentPage() {
                 models={models ?? []}
                 model={model}
                 onModelChange={setModel}
-                projectId={projectId}
+                teams={agentTeams}
                 compact
               />
               <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -304,7 +332,7 @@ export default function AgentPage() {
                   models={models ?? []}
                   model={model}
                   onModelChange={setModel}
-                  projectId={projectId}
+                  teams={agentTeams}
                 />
                 {error && (
                   <p className="mt-2 text-center text-xs text-red-600 dark:text-red-400">

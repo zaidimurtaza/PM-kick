@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { FloatingPortal, useFloatingDismiss } from "./floating-panel";
 
 interface SearchResult {
   type: "project" | "task" | "issue" | "person" | "file";
@@ -32,21 +33,16 @@ export function SearchBox() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  useFloatingDismiss(open, () => setOpen(false), ref, panelRef);
 
   const trimmed = query.trim();
   const searched = trimmed.length >= 2 && hits.query === trimmed;
   const results = searched ? hits.results : [];
   // Clamp the highlighted row so a shrinking result set never points past the end.
   const activeIdx = results.length ? Math.min(active, results.length - 1) : 0;
-
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
 
   useEffect(() => {
     if (trimmed.length < 2) return;
@@ -99,7 +95,8 @@ export function SearchBox() {
         />
       </div>
       {open && (
-        <div className="absolute top-full z-50 mt-2 w-full overflow-hidden rounded-xl glass-panel py-1 shadow-[var(--glow-accent)]">
+        <FloatingPortal open={open} anchorRef={ref} panelRef={panelRef} align="left" zIndex={280}>
+          <div className="w-full min-w-[280px] max-w-lg overflow-hidden rounded-xl glass-panel py-1 shadow-[var(--glow-accent)]">
           {results.length === 0 && searched ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">No results for “{query}”</p>
           ) : (
@@ -119,7 +116,8 @@ export function SearchBox() {
               </button>
             ))
           )}
-        </div>
+          </div>
+        </FloatingPortal>
       )}
     </div>
   );

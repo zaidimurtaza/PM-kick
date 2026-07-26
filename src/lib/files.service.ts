@@ -263,6 +263,76 @@ export async function uploadTaskFile(input: {
 }
 
 /**
+ * Resolves parent folder for team file uploads.
+ * @param {string} tenantId - Tenant id
+ * @param {string} teamId - Team id
+ * @param {string | null} parentId - Optional parent folder id
+ * @param {string} userId - Creator when root is created
+ * @returns {Promise<FileNode>} Parent folder node
+ */
+async function resolveTeamParentFolder(
+  tenantId: string, teamId: string, parentId: string | null, userId: string,
+): Promise<FileNode> {
+  const rootId = await ensureTeamRoot(tenantId, teamId, userId);
+  if (!parentId || parentId === rootId) {
+    const root = await getFileNode(rootId);
+    if (!root) throw new Error("Team folder missing");
+    return root;
+  }
+  const parent = await getFileNode(parentId);
+  if (!parent || parent.tenantId !== tenantId || parent.teamId !== teamId || parent.kind !== "folder") {
+    throw new Error("Invalid parent folder");
+  }
+  return parent;
+}
+
+/**
+ * Uploads a file into a team folder (team Files area).
+ * @param {Object} input - Upload input
+ * @returns {Promise<FileNode>} Created file record
+ */
+export async function uploadTeamFile(input: {
+  tenantId: string;
+  teamId: string;
+  parentId: string | null;
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
+  userId: string;
+}): Promise<FileNode> {
+  if (input.data.length > MAX_FILE_BYTES) {
+    throw new Error(`File exceeds ${MAX_FILE_BYTES / (1024 * 1024)}MB limit`);
+  }
+  const mime = normalizeMime(input.mimeType) || "application/octet-stream";
+  if (!isAllowedMime(mime)) throw new Error("File type not allowed");
+
+  const parent = await resolveTeamParentFolder(input.tenantId, input.teamId, input.parentId, input.userId);
+  const safeName = sanitizeFileName(input.fileName);
+  const siblings = await listTeamFileChildren(input.tenantId, input.teamId, parent.id);
+  if (siblings.some(s => s.kind === "file" && s.name.toLowerCase() === safeName.toLowerCase())) {
+    throw new Error("A file with this name already exists");
+  }
+
+  const record = await createFileRecord({
+    tenantId: input.tenantId,
+    teamId: input.teamId,
+    projectId: null,
+    parentId: parent.id,
+    name: safeName,
+    mimeType: mime,
+    sizeBytes: input.data.length,
+    uploadedById: input.userId,
+    storageKey: "",
+  });
+  if (!record) throw new Error("Failed to create file record");
+
+  const storagePath = await uploadToStorage(input.tenantId, `${record.id}/${safeName}`, input.data, mime);
+  await setFileStorageKey(record.id, storagePath);
+  record.storageKey = storagePath;
+  return record;
+}
+
+/**
  * Removes a file or folder recursively.
  * @param {string} id - Node id
  * @param {string} tenantId - Tenant id

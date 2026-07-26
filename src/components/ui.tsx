@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
   HEALTH_TOOLTIPS, ISSUE_TYPE_TOOLTIPS, statusBadgeTooltip,
@@ -287,12 +288,12 @@ export function Modal({ open, onClose, title, children, size = "md" }: {
 }) {
   if (!open) return null;
   const width = size === "xl" ? "max-w-3xl" : size === "lg" ? "max-w-2xl" : "max-w-lg";
-  return (
-    // Outer scrolls; inner flex centers short modals and lets tall ones scroll.
-    <div className="fixed inset-0 z-50 overflow-y-auto">
+
+  const modal = (
+    <div className="fixed inset-0 z-[300] overflow-y-auto">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="pointer-events-none relative flex min-h-full items-center justify-center p-4 sm:p-8">
-        <div className={cn("pointer-events-auto relative w-full rounded-xl border border-border bg-[hsl(var(--card-solid))] p-6 shadow-xl", width)}>
+        <div className={cn("pointer-events-auto relative w-full max-h-[min(88vh,720px)] overflow-y-auto rounded-xl border border-border bg-[hsl(var(--card-solid))] p-6 shadow-xl", width)}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold text-foreground">{title}</h2>
             <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:bg-muted">
@@ -304,6 +305,9 @@ export function Modal({ open, onClose, title, children, size = "md" }: {
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return modal;
+  return createPortal(modal, document.body);
 }
 
 export function DataTable({ headers, children, footer }: { headers: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {

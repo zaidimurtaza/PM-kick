@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  AlertTriangle, BarChart3, Check, ChevronDown, Database, Loader2,
+  AlertTriangle, BarChart3, CalendarDays, Check, ChevronDown, Database, Loader2,
   Mail, Pencil, Plus, Search, Settings, Trash2, UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -48,6 +48,12 @@ const TOOL_META: Record<string, { running: string; done: string; icon: typeof Se
   add_team_member: { running: "Adding team member", done: "Added team member", icon: UserPlus, write: true },
   invite_member: { running: "Sending invitation", done: "Sent invitation", icon: Mail, write: true },
   update_workspace_settings: { running: "Updating workspace settings", done: "Updated workspace settings", icon: Settings, write: true },
+  get_calendar_status: { running: "Checking calendar connection", done: "Checked calendar", icon: CalendarDays },
+  list_calendar_events: { running: "Reading calendar", done: "Read calendar", icon: CalendarDays },
+  get_team_availability: { running: "Checking availability", done: "Checked availability", icon: CalendarDays },
+  suggest_meeting_times: { running: "Finding open slots", done: "Found open slots", icon: CalendarDays },
+  schedule_meeting: { running: "Scheduling meeting", done: "Scheduled meeting", icon: CalendarDays, write: true },
+  respond_to_meeting: { running: "Updating RSVP", done: "Updated RSVP", icon: CalendarDays, write: true },
   render_chart: { running: "Drawing chart", done: "Drew chart", icon: BarChart3 },
 };
 
@@ -56,7 +62,7 @@ function summarize(input: unknown): string {
   if (!input || typeof input !== "object") return "";
   const o = input as Record<string, unknown>;
   const parts: string[] = [];
-  for (const field of ["key", "title", "name", "team", "email", "sprint", "status", "owner", "currency", "member", "type"]) {
+  for (const field of ["key", "title", "name", "team", "email", "sprint", "status", "owner", "currency", "member", "type", "startsAt", "response"]) {
     const v = o[field];
     if (typeof v === "string" && v) parts.push(v);
     if (parts.length === 2) break;

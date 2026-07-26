@@ -21,17 +21,17 @@ const ENV_KEYS: Record<AgentModelInfo["provider"], string> = {
 
 /** Ordered by preference — the first available model is the default. */
 const CATALOG: AgentModelInfo[] = [
-  { id: "anthropic:claude-sonnet-5", label: "Claude Sonnet 5", provider: "anthropic" },
-  { id: "anthropic:claude-haiku-4-5", label: "Claude Haiku 4.5", provider: "anthropic" },
+  { id: "anthropic:claude-sonnet-5", label: "Claude Sonnet 5", provider: "anthropic", supportsVision: true, supportsDocuments: true },
+  { id: "anthropic:claude-haiku-4-5", label: "Claude Haiku 4.5", provider: "anthropic", supportsVision: true, supportsDocuments: true },
   // Flash tier only: Gemini's free tier has no usable Pro quota, and a model
   // that always 429s is worse than one that isn't offered. Add a Pro entry
   // (e.g. "google:gemini-3.1-pro-preview") once the key has billing attached.
-  { id: "google:gemini-3.6-flash", label: "Gemini 3.6 Flash", provider: "google" },
-  { id: "google:gemini-3.5-flash", label: "Gemini 3.5 Flash", provider: "google" },
-  { id: "groq:openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq)", provider: "groq" },
-  { id: "groq:llama-3.3-70b-versatile", label: "Llama 3.3 70B (Groq)", provider: "groq" },
-  { id: "groq:qwen/qwen3.6-27b", label: "Qwen 3.6 27B (Groq)", provider: "groq" },
-  { id: "groq:llama-3.1-8b-instant", label: "Llama 3.1 8B — fastest (Groq)", provider: "groq" },
+  { id: "google:gemini-3.6-flash", label: "Gemini 3.6 Flash", provider: "google", supportsVision: true, supportsDocuments: true },
+  { id: "google:gemini-3.5-flash", label: "Gemini 3.5 Flash", provider: "google", supportsVision: true, supportsDocuments: true },
+  { id: "groq:openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq)", provider: "groq", supportsVision: false, supportsDocuments: false },
+  { id: "groq:llama-3.3-70b-versatile", label: "Llama 3.3 70B (Groq)", provider: "groq", supportsVision: false, supportsDocuments: false },
+  { id: "groq:qwen/qwen3.6-27b", label: "Qwen 3.6 27B (Groq)", provider: "groq", supportsVision: false, supportsDocuments: false },
+  { id: "groq:llama-3.1-8b-instant", label: "Llama 3.1 8B — fastest (Groq)", provider: "groq", supportsVision: false, supportsDocuments: false },
 ];
 
 /** Models usable with the API keys configured in this deployment. */

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bot, LayoutDashboard, Receipt, LayoutGrid, BarChart3, Users, Settings,
-  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban, Inbox, Shield,
+  ChevronRight, Plus, Layers, Timer, CheckSquare, FolderOpen, FolderKanban, Inbox, Shield, CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUser } from "./user-context";
@@ -22,6 +22,7 @@ interface TeamRow { id: string; name: string; slug: string }
 const GLOBAL_LINKS = [
   { href: "/", label: "Agent", icon: Bot, key: "agent" },
   { href: "/my-work", label: "My Work", icon: Inbox, key: "my-work" },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "calendar" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" },
   { href: "/portfolio", label: "Portfolio", icon: LayoutGrid, key: "portfolio" },
   { href: "/financials", label: "Financials", icon: Receipt, key: "financials" },
@@ -40,6 +41,7 @@ const TEAM_ICONS: Record<string, typeof Layers> = {
   epics: Layers,
   sprints: Timer,
   tasks: CheckSquare,
+  calendar: CalendarDays,
   files: FolderOpen,
 };
 
