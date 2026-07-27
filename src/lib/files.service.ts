@@ -6,7 +6,10 @@ import {
   type FileNode,
 } from "./store";
 import { sanitizeFileName } from "./file-storage";
-import { uploadToStorage, deleteFromStorage } from "./storage.service";
+import {
+  uploadToStorage, deleteFromStorage, createSignedUpload, getStorageObjectSize,
+} from "./storage.service";
+import { createHmac, randomUUID, timingSafeEqual } from "crypto";
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -185,6 +188,39 @@ export async function createProjectFolder(input: {
 }
 
 /**
+ * Creates a subfolder in a team's file area. The team browser used to post the
+ * team id as a projectId, which resolved to no project and failed with
+ * "Project not found".
+ * @param {Object} input - Folder creation input
+ * @returns {Promise<FileNode>} Created folder
+ */
+export async function createTeamFolder(input: {
+  tenantId: string;
+  teamId: string;
+  parentId: string | null;
+  name: string;
+  userId: string;
+}): Promise<FileNode> {
+  const parent = await resolveTeamParentFolder(input.tenantId, input.teamId, input.parentId, input.userId);
+  const trimmed = input.name.trim();
+  if (!trimmed || trimmed.length > 120) throw new Error("Folder name must be 1–120 characters");
+  const siblings = await listTeamFileChildren(input.tenantId, input.teamId, parent.id);
+  if (siblings.some(s => s.kind === "folder" && s.name.toLowerCase() === trimmed.toLowerCase())) {
+    throw new Error("A folder with this name already exists");
+  }
+  const folder = await createFolder({
+    tenantId: input.tenantId,
+    teamId: input.teamId,
+    projectId: null,
+    parentId: parent.id,
+    name: trimmed,
+    uploadedById: input.userId,
+  });
+  if (!folder) throw new Error("Failed to create folder");
+  return folder;
+}
+
+/**
  * Uploads a file into a project folder.
  * @param {Object} input - Upload input
  * @returns {Promise<FileNode>} Created file record
@@ -329,6 +365,127 @@ export async function uploadTeamFile(input: {
   const storagePath = await uploadToStorage(input.tenantId, `${record.id}/${safeName}`, input.data, mime);
   await setFileStorageKey(record.id, storagePath);
   record.storageKey = storagePath;
+  return record;
+}
+
+/**
+ * Signs an upload ticket so `finalizeUpload` can trust the path, folder and
+ * scope handed back by the browser without re-deriving them from client input.
+ * @param {string} ticket - base64url payload
+ * @returns {string} Hex signature
+ */
+function signUploadTicket(ticket: string): string {
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for uploads");
+  return createHmac("sha256", secret).update(ticket).digest("hex");
+}
+
+interface UploadTicketPayload {
+  tenantId: string;
+  projectId: string | null;
+  teamId: string | null;
+  parentId: string;
+  path: string;
+  name: string;
+  mimeType: string;
+}
+
+/**
+ * Validates an upload and reserves a storage path for it, returning a signed
+ * URL the browser writes the bytes to directly. No file row exists until
+ * `finalizeUpload` confirms the object landed, so an abandoned upload leaves
+ * nothing behind.
+ * @param {Object} input - Upload intent (project- or team-scoped)
+ * @returns {Promise<object>} Ticket for the browser: path, token, bucket, signature
+ */
+export async function prepareUpload(input: {
+  tenantId: string;
+  projectId?: string | null;
+  teamId?: string | null;
+  parentId: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  userId: string;
+}) {
+  if (!Number.isFinite(input.sizeBytes) || input.sizeBytes <= 0) throw new Error("File is empty");
+  if (input.sizeBytes > MAX_FILE_BYTES) {
+    throw new Error(`File exceeds ${MAX_FILE_BYTES / (1024 * 1024)}MB limit`);
+  }
+  const mime = normalizeMime(input.mimeType) || "application/octet-stream";
+  if (!isAllowedMime(mime)) throw new Error("File type not allowed");
+
+  const parent = input.teamId
+    ? await resolveTeamParentFolder(input.tenantId, input.teamId, input.parentId, input.userId)
+    : await resolveParentFolder(input.tenantId, input.projectId!, input.parentId, input.userId);
+
+  const safeName = sanitizeFileName(input.fileName);
+  const siblings = input.teamId
+    ? await listTeamFileChildren(input.tenantId, input.teamId, parent.id)
+    : await listFileChildren(input.tenantId, input.projectId!, parent.id);
+  if (siblings.some(s => s.kind === "file" && s.name.toLowerCase() === safeName.toLowerCase())) {
+    throw new Error("A file with this name already exists");
+  }
+
+  const { path, token, bucket } = await createSignedUpload(input.tenantId, `${randomUUID()}/${safeName}`);
+  const payload: UploadTicketPayload = {
+    tenantId: input.tenantId,
+    projectId: input.teamId ? null : input.projectId!,
+    teamId: input.teamId ?? null,
+    parentId: parent.id,
+    path,
+    name: safeName,
+    mimeType: mime,
+  };
+  const ticket = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return { ticket, signature: signUploadTicket(ticket), path, token, bucket };
+}
+
+/**
+ * Records a file whose bytes the browser already wrote to storage. The object
+ * is looked up first: no row is written for an upload that never completed, and
+ * the stored size is storage's, not the client's claim.
+ * @param {Object} input - Signed ticket from `prepareUpload` plus the caller
+ * @returns {Promise<FileNode>} Created file record
+ */
+export async function finalizeUpload(input: {
+  tenantId: string;
+  ticket: string;
+  signature: string;
+  userId: string;
+}): Promise<FileNode> {
+  const expected = Buffer.from(signUploadTicket(input.ticket), "utf-8");
+  const given = Buffer.from(input.signature, "utf-8");
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+    throw new Error("Invalid upload ticket");
+  }
+  let payload: UploadTicketPayload;
+  try {
+    payload = JSON.parse(Buffer.from(input.ticket, "base64url").toString("utf-8"));
+  } catch {
+    throw new Error("Invalid upload ticket");
+  }
+  if (payload.tenantId !== input.tenantId) throw new Error("Invalid upload ticket");
+
+  const size = await getStorageObjectSize(payload.path);
+  if (size === null) throw new Error("Upload did not complete");
+  if (size > MAX_FILE_BYTES) {
+    await deleteFromStorage(payload.path);
+    throw new Error(`File exceeds ${MAX_FILE_BYTES / (1024 * 1024)}MB limit`);
+  }
+
+  const record = await createFileRecord({
+    tenantId: payload.tenantId,
+    projectId: payload.projectId,
+    teamId: payload.teamId ?? undefined,
+    parentId: payload.parentId,
+    name: payload.name,
+    mimeType: payload.mimeType,
+    sizeBytes: size,
+    uploadedById: input.userId,
+    storageKey: payload.path,
+  });
+  if (!record) throw new Error("Failed to create file record");
   return record;
 }
 

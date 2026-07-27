@@ -4,7 +4,10 @@ import {
   ensureProjectRoot, getTeamBySlug, ensureTeamRoot, listTeamFileChildren, getProject, type FileNode,
 } from "@/lib/store";
 import { canAccess } from "@/lib/rbac";
-import { createProjectFolder, uploadProjectFile, uploadTeamFile, canMutateFiles } from "@/lib/files.service";
+import {
+  createProjectFolder, createTeamFolder, uploadProjectFile, uploadTeamFile, canMutateFiles,
+  prepareUpload, finalizeUpload,
+} from "@/lib/files.service";
 import {
   withAuth, readJson, requireString, requireUuid, optionalUuid, forbidden, notFound, badRequest,
   assertTeamAccess,
@@ -144,22 +147,80 @@ export async function POST(request: Request) {
     }
 
     const body = await readJson(request);
-    if (body.action !== "createFolder") throw badRequest("Unknown action");
+    const teamSlug = new URL(request.url).searchParams.get("team");
 
-    const projectId = requireUuid(body.projectId, "projectId");
-    const project = await getProject(projectId);
-    if (!project || project.tenantId !== user.tenantId) throw notFound("Project not found");
-    assertTeamAccess(user, project.teamId);
+    // The team browser posts the team id in `projectId`, so `?team=` is what
+    // tells the two scopes apart. Without it a team folder/upload resolved to no
+    // project and failed with "Project not found".
+    let scope: { projectId: string | null; teamId: string | null };
+    if (teamSlug) {
+      const team = await getTeamBySlug(user.tenantId, teamSlug);
+      if (!team) throw notFound("Team not found");
+      assertTeamAccess(user, team.id);
+      scope = { projectId: null, teamId: team.id };
+    } else {
+      const projectId = requireUuid(body.projectId, "projectId");
+      const project = await getProject(projectId);
+      if (!project || project.tenantId !== user.tenantId) throw notFound("Project not found");
+      assertTeamAccess(user, project.teamId);
+      scope = { projectId, teamId: null };
+    }
+    const parentId = optionalUuid(body.parentId, "parentId") ?? null;
 
-    const node = await createProjectFolder({
-      tenantId: user.tenantId,
-      projectId,
-      parentId: optionalUuid(body.parentId, "parentId") ?? null,
-      name: requireString(body.name, "name", 120),
-      userId: user.id,
-    });
-    return NextResponse.json({ item: await enrichNode(node) }, { status: 201 });
+    if (body.action === "createFolder") {
+      const name = requireString(body.name, "name", 120);
+      const node = scope.teamId
+        ? await createTeamFolder({ tenantId: user.tenantId, teamId: scope.teamId, parentId, name, userId: user.id })
+        : await createProjectFolder({ tenantId: user.tenantId, projectId: scope.projectId!, parentId, name, userId: user.id });
+      return NextResponse.json({ item: await enrichNode(node) }, { status: 201 });
+    }
+
+    // Direct-to-storage upload: the browser asks for a signed URL, writes the
+    // bytes to storage itself, then registers the file. Bytes never pass through
+    // this route, which is capped at the platform's 4.5MB request-body limit.
+    if (body.action === "createUploadUrl") {
+      const ticket = await asBadRequest(() => prepareUpload({
+        tenantId: user.tenantId,
+        projectId: scope.projectId,
+        teamId: scope.teamId,
+        parentId,
+        fileName: requireString(body.name, "name", 255),
+        mimeType: typeof body.mimeType === "string" ? body.mimeType : "",
+        sizeBytes: Number(body.sizeBytes),
+        userId: user.id,
+      }));
+      return NextResponse.json(ticket);
+    }
+
+    if (body.action === "finalizeUpload") {
+      const node = await asBadRequest(() => finalizeUpload({
+        tenantId: user.tenantId,
+        ticket: requireString(body.ticket, "ticket", 4000),
+        signature: requireString(body.signature, "signature", 200),
+        userId: user.id,
+      }));
+      return NextResponse.json({ item: await enrichNode(node) }, { status: 201 });
+    }
+
+    throw badRequest("Unknown action");
   });
+}
+
+/**
+ * Surfaces upload validation messages ("File type not allowed", "Upload did not
+ * complete") to the browser instead of the generic 500 a bare Error maps to.
+ * @param {() => Promise<T>} fn - Service call
+ * @returns {Promise<T>} Result
+ */
+async function asBadRequest<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    // Only plain `new Error(...)` from the service layer — ApiError keeps its
+    // status and driver errors keep their existing mapping.
+    if (e instanceof Error && e.constructor === Error) throw badRequest(e.message);
+    throw e;
+  }
 }
 
 /**
