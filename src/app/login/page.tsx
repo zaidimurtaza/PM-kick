@@ -28,6 +28,8 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const linkError = AUTH_ERRORS[searchParams.get("error") ?? ""] ?? "";
+  const nextParam = searchParams.get("next");
+  const forgotPasswordHref = nextParam ? `/forgot-password?next=${encodeURIComponent(nextParam)}` : "/forgot-password";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -88,7 +90,7 @@ function LoginForm() {
           </Label>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end">
-            <Link href="/forgot-password" className="text-xs font-medium text-accent hover:underline">
+            <Link href={forgotPasswordHref} className="text-xs font-medium text-accent hover:underline">
               Forgot password?
             </Link>
           </div>

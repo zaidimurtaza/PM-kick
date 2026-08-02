@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { Button, Input, Label, LoadingState } from "@/components/ui";
+import { Button, LoadingState } from "@/components/ui";
 
 interface InviteInfo {
   email: string;
   organizationName: string;
-  claimable: boolean;
 }
 
 /**
@@ -18,9 +17,9 @@ interface InviteInfo {
  * Invited users already exist in auth (created passwordless when invited), so
  * the generic signup path fails with "already registered". Instead:
  *  - Already signed in as the invited email -> one-click Accept.
- *  - Not signed in & claimable              -> set a password right here, then
- *    we sign them in and drop them into the org (no magic link needed).
- *  - Not signed in & the email owns a real account -> send them to sign in.
+ *  - Not signed in -> send them to sign in; if they have no password yet,
+ *    "Forgot password" on that page sets one via Supabase's standard,
+ *    resend-safe recovery flow, then they land back here signed in.
  */
 export default function InvitePage() {
   const { token } = useParams<{ token: string }>();
@@ -28,11 +27,10 @@ export default function InvitePage() {
 
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null | undefined>(undefined); // undefined = unknown
-  const [fullName, setFullName] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [setupLinkSent, setSetupLinkSent] = useState(false);
 
   // Load the invite + the current session in one effect (state set in callbacks
   // only — no synchronous setState in the effect body).
@@ -65,37 +63,26 @@ export default function InvitePage() {
     router.refresh();
   }
 
-  /** Claim the account: set a password, then sign in and enter the org. */
-  async function claimAndJoin(e: React.FormEvent) {
-    e.preventDefault();
-    if (password.length < 8) { setError("Choose a password of at least 8 characters."); return; }
-    setBusy(true); setError("");
-    const res = await fetch(`/api/invite/${token}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password, fullName }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setBusy(false);
-      setError(d.error || "Could not accept the invitation.");
-      return;
-    }
-    // Password is set + membership applied — sign in to land in the org.
-    const { error: signInErr } = await createClient().auth.signInWithPassword({ email: d.email, password });
-    setBusy(false);
-    if (signInErr) {
-      setError("Account is ready — please sign in.");
-      router.push(`/login?next=${encodeURIComponent(`/invite/${token}`)}`);
-      return;
-    }
-    router.push("/dashboard");
-    router.refresh();
-  }
-
   async function signOut() {
     await createClient().auth.signOut();
     setSessionEmail(null);
+  }
+
+  /**
+   * First-time invitees never had a password to forget — this sends the same
+   * account-setup link as "forgot password" (Supabase's recovery flow: works
+   * on a passwordless account, always resendable, no dead-end state), but
+   * framed as what it actually is here: setting a password to join.
+   */
+  async function sendSetupLink() {
+    if (!info) return;
+    setBusy(true); setError("");
+    const setPasswordUrl = `/set-password?next=${encodeURIComponent(`/invite/${token}`)}`;
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(setPasswordUrl)}`;
+    const { error: err } = await createClient().auth.resetPasswordForEmail(info.email, { redirectTo });
+    setBusy(false);
+    if (err) { setError(err.message); return; }
+    setSetupLinkSent(true);
   }
 
   const shell = (children: React.ReactNode) => (
@@ -144,31 +131,30 @@ export default function InvitePage() {
         </div>
       )}
 
-      {/* Not signed in — claim with a password */}
-      {!sessionEmail && info.claimable && (
-        <form onSubmit={claimAndJoin} className="mt-6 space-y-4">
-          <p className="text-sm text-muted-foreground">Set a password to join.</p>
-          <Label>
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">Full name</span>
-            <Input autoComplete="name" name="name" value={fullName} onChange={setFullName} placeholder="Jane Doe" />
-          </Label>
-          <Label>
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">Password</span>
-            <Input type="password" autoComplete="new-password" name="new-password" value={password} onChange={setPassword} placeholder="Min. 8 characters" />
-          </Label>
-          <Button type="submit" className="w-full" disabled={busy || password.length < 8}>
-            {busy ? "Joining…" : `Accept & join ${info.organizationName}`}
+      {/* Not signed in, first time setting up */}
+      {!sessionEmail && !setupLinkSent && (
+        <div className="mt-6 space-y-3">
+          <p className="text-sm text-muted-foreground">
+            You&apos;re new here. We&apos;ll email {info.email} a link to set a password and join.
+          </p>
+          <Button className="w-full" onClick={sendSetupLink} disabled={busy}>
+            {busy ? "Sending…" : "Set password & join"}
           </Button>
-        </form>
+          <p className="text-center text-xs text-muted-foreground">
+            Already have an account?{" "}
+            <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`} className="font-medium text-accent hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </div>
       )}
 
-      {/* Not signed in — the email already owns an account */}
-      {!sessionEmail && !info.claimable && (
+      {/* Setup link sent */}
+      {!sessionEmail && setupLinkSent && (
         <div className="mt-6">
-          <p className="text-sm text-muted-foreground">This email already has an account. Sign in to accept.</p>
-          <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>
-            <Button className="mt-3 w-full">Sign in to accept</Button>
-          </Link>
+          <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
+            Check {info.email} for a link to set your password. It&apos;ll bring you right back here.
+          </p>
         </div>
       )}
 

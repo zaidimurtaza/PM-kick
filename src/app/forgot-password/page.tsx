@@ -1,15 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { Button, Input } from "@/components/ui";
 
 /**
  * Requests a password-reset email via Supabase. The emailed link routes through
- * /auth/callback (recovery session) to /set-password.
+ * /auth/callback (recovery session) to /set-password, which then forwards to
+ * whatever page sent the user here (e.g. back to an invite-accept page).
  */
 export default function ForgotPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <ForgotPasswordForm />
+    </Suspense>
+  );
+}
+
+function ForgotPasswordForm() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -20,7 +31,12 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError("");
     const supabase = createClient();
-    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent("/set-password")}`;
+    const rawNext = searchParams.get("next");
+    const finalNext = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
+      ? rawNext
+      : "/dashboard";
+    const setPasswordUrl = `/set-password?next=${encodeURIComponent(finalNext)}`;
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(setPasswordUrl)}`;
     const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
     setLoading(false);
     if (err) {
