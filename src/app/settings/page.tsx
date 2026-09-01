@@ -8,6 +8,7 @@ import { useUser } from "@/components/user-context";
 import { RatesPanel } from "@/components/rates-panel";
 import { LabelsPanel } from "@/components/labels-panel";
 import { CalendarSettingsPanel } from "@/components/calendar/calendar-app";
+import { EmailPreferencesLink } from "@/components/email-preferences";
 
 interface Tenant { id: string; name: string; plan: string; }
 interface UserRow {
@@ -127,6 +128,8 @@ export default function SettingsPage() {
         <SectionTitle>Calendar</SectionTitle>
         <CalendarSettingsPanel />
       </section>
+
+      <EmailPreferencesLink />
 
       <section className="mb-8">
         <SectionTitle action={<Button size="sm" onClick={() => setShowInvite(true)}>+ Invite user</Button>}>Users & roles</SectionTitle>
