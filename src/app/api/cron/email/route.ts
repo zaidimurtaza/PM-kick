@@ -26,7 +26,15 @@ type Job = (typeof JOBS)[number];
 /** Constant-time comparison, so a wrong secret leaks nothing through timing. */
 function secretMatches(provided: string | null): boolean {
   const expected = process.env.CRON_SECRET;
-  if (!expected || !provided) return false;
+  if (!expected) {
+    // An unset secret and a wrong one both have to return the same 401 — saying
+    // which would tell an attacker the endpoint is unguarded. Distinguish them
+    // in the server log instead, because otherwise a misconfigured deployment
+    // is indistinguishable from a bad caller.
+    console.error("[cron] CRON_SECRET is not set — every request to this route will 401");
+    return false;
+  }
+  if (!provided) return false;
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
