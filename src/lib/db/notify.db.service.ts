@@ -1,4 +1,6 @@
 import { dbOne, dbQuery, type DbExecutor } from "./query";
+import { queueEventEmails } from "@/lib/email/dispatch";
+import { excerptOf, type EventPayload } from "@/lib/email/templates";
 import type { AppNotification, ChecklistItem, NotificationType, Watcher } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -90,9 +92,45 @@ async function watcherIds(orgId: string, taskId: string): Promise<string[]> {
 // ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
-/** Inserts one notification per recipient, skipping the actor and duplicates. */
+/**
+ * Loads the task details an email template needs, in one query. Queued mail
+ * stores a snapshot rather than an id, so the message still renders correctly
+ * even if the task is edited or deleted before it is sent.
+ */
+async function taskSnapshot(orgId: string, taskId: string | null): Promise<EventPayload> {
+  if (!taskId) return {};
+  const row = await dbOne<Record<string, unknown>>(
+    `SELECT t.id, t.task_key, t.title, t.status, t.due_date, tm.slug AS team_slug, p.full_name AS owner_name
+     FROM tasks t
+     JOIN teams tm ON tm.id = t.team_id
+     LEFT JOIN profiles p ON p.id = t.owner_id
+     WHERE t.id = $1 AND t.organization_id = $2`,
+    [taskId, orgId],
+  );
+  if (!row) return { taskId };
+  return {
+    taskId: row.id as string,
+    taskKey: (row.task_key as string) ?? null,
+    taskTitle: (row.title as string) ?? null,
+    teamSlug: (row.team_slug as string) ?? null,
+    status: (row.status as string) ?? null,
+    dueDate: row.due_date ? String(row.due_date).slice(0, 10) : null,
+    ownerName: (row.owner_name as string) ?? null,
+  };
+}
+
+/**
+ * Inserts one notification per recipient, skipping the actor and duplicates,
+ * then queues the matching emails. Email is queued here — rather than at each
+ * call site — so every notification the product adds is emailable for free.
+ * @param {string} orgId - Organization id
+ * @param {string[]} recipients - Candidate member ids
+ * @param {object} data - Event details; `email` carries template-only extras
+ * @returns {Promise<void>}
+ */
 export async function notify(orgId: string, recipients: string[], data: {
   actorId: string; type: NotificationType; taskId: string | null; body: string;
+  email?: Partial<EventPayload>;
 }): Promise<void> {
   const unique = [...new Set(recipients)].filter(r => r && r !== data.actorId);
   if (!unique.length) return;
@@ -101,6 +139,14 @@ export async function notify(orgId: string, recipients: string[], data: {
      SELECT $1, uid, $2, $3, $4, $5 FROM unnest($6::uuid[]) AS uid`,
     [orgId, data.actorId, data.type, data.taskId, data.body, unique],
   );
+
+  await queueEventEmails({
+    organizationId: orgId,
+    actorId: data.actorId,
+    type: data.type,
+    recipientIds: unique,
+    payload: { body: data.body, ...(await taskSnapshot(orgId, data.taskId)), ...data.email },
+  });
 }
 
 /** A user's notifications, newest first, with task + actor resolved. */
@@ -207,8 +253,11 @@ export async function onComment(orgId: string, task: { id: string; taskKey: stri
   ]);
   // Mentioned users get the stronger "mentioned" type; plain watchers get "commented".
   const mentionedSet = new Set(mentioned);
-  await notify(orgId, mentioned, { actorId, type: "mentioned", taskId: task.id, body: `mentioned you in ${task.taskKey}` });
-  await notify(orgId, watchers.filter(w => !mentionedSet.has(w)), { actorId, type: "commented", taskId: task.id, body: `commented on ${task.taskKey}` });
+  // The excerpt lets the email quote the comment, so it can be read and judged
+  // without opening the app.
+  const email = { excerpt: excerptOf(commentBody) };
+  await notify(orgId, mentioned, { actorId, type: "mentioned", taskId: task.id, body: `mentioned you in ${task.taskKey}`, email });
+  await notify(orgId, watchers.filter(w => !mentionedSet.has(w)), { actorId, type: "commented", taskId: task.id, body: `commented on ${task.taskKey}`, email });
 }
 
 /** Tasks assigned to a user across all their teams (the "My Work" view). */

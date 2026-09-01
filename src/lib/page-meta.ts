@@ -154,6 +154,17 @@ export const PAGE_META: Record<string, PageMeta> = {
     ],
     hint: "Drag and drop files onto the main panel to upload",
   },
+  notifications: {
+    title: "Email notifications",
+    subtitle: "Choose what reaches your inbox",
+    guide: "These settings are yours alone — every member picks their own. Everything still appears in the notifications bell; this only controls email.",
+    steps: [
+      "Instant — its own email within a minute",
+      "Daily — rolled into your morning digest instead of arriving one by one",
+      "Off — in-app only",
+    ],
+    hint: "Send yourself a sample to see exactly how each email looks",
+  },
   settings: {
     title: "Settings",
     subtitle: "Tenant, users, and integrations (admin only)",

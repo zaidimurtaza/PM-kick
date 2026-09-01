@@ -1,4 +1,5 @@
 import { dbOne, dbQuery } from "./query";
+import { queueEventEmails } from "../email/dispatch";
 import type { RsvpStatus } from "../calendar/constants";
 
 export interface CalendarConnectionRow {
@@ -405,4 +406,24 @@ export async function notifyCalendarInvite(orgId: string, actorId: string, event
      SELECT $1, uid, $2, 'calendar_invite', $3, $4 FROM unnest($5::uuid[]) AS uid`,
     [orgId, actorId, eventId, body, unique],
   );
+
+  // Calendar notifications predate notify() and write their own row, so the
+  // email hook has to be repeated here rather than inherited.
+  const event = await dbOne<Record<string, unknown>>(
+    "SELECT title, starts_at, location, meet_link FROM calendar_events WHERE id = $1 AND organization_id = $2",
+    [eventId, orgId],
+  );
+  await queueEventEmails({
+    organizationId: orgId,
+    actorId,
+    type: "calendar_invite",
+    recipientIds: unique,
+    payload: {
+      body,
+      eventTitle: (event?.title as string) ?? null,
+      startsAt: event?.starts_at ? String(event.starts_at) : null,
+      location: (event?.location as string) ?? null,
+      meetLink: (event?.meet_link as string) ?? null,
+    },
+  });
 }

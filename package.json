@@ -8,10 +8,11 @@
     "start": "next start",
     "lint": "eslint --max-warnings 0",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning \"tests/*.test.ts\"",
+    "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning --import=./tests/register-resolver.mjs \"tests/*.test.ts\"",
     "test:integration": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning --import=./tests/register-resolver.mjs --env-file=.env.local \"tests/integration/*.test.ts\"",
     "verify": "npm run typecheck && npm run lint && npm run test",
     "agent:check": "node --experimental-strip-types --disable-warning=ExperimentalWarning --import=./tests/register-resolver.mjs --env-file=.env.local scripts/check-agent-tools.ts",
+    "email:test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --import=./tests/register-resolver.mjs --env-file=.env.local scripts/send-test-emails.ts",
     "db:migrate": "node scripts/migrate.js",
     "db:query": "node run_db_query.js"
   },

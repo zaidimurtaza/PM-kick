@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, AtSign, MessageSquare, RefreshCw, Link2, UserPlus, CheckCheck, CalendarDays } from "lucide-react";
+import { Bell, AtSign, MessageSquare, RefreshCw, Link2, UserPlus, CheckCheck, CalendarDays, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUser } from "./user-context";
 import { FloatingPortal, useFloatingDismiss } from "./floating-panel";
@@ -257,6 +257,18 @@ export function NotificationsBell() {
                 })}
               </ul>
             )}
+          </div>
+
+          {/* The only route to personal email settings for members who cannot
+              open the admin Settings page. */}
+          <div className="border-t border-border px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => { setOpen(false); router.push("/settings/notifications"); }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Mail size={13} /> Email preferences
+            </button>
           </div>
           </div>
         </FloatingPortal>
