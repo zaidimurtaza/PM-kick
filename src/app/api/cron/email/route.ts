@@ -43,7 +43,15 @@ function secretMatches(provided: string | null): boolean {
 export async function POST(request: Request): Promise<Response> {
   const header = request.headers.get("authorization") ?? "";
   if (!secretMatches(header.replace(/^Bearer\s+/i, "") || null)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // `configured` distinguishes "this deployment has no CRON_SECRET" from
+    // "your secret is wrong" — the two failures are otherwise identical and
+    // cost real time to tell apart. It is safe to expose: when the variable is
+    // unset the route rejects everyone, so admitting that gives a caller
+    // nothing they could act on.
+    return NextResponse.json(
+      { error: "Unauthorized", configured: !!process.env.CRON_SECRET },
+      { status: 401 },
+    );
   }
 
   const job = new URL(request.url).searchParams.get("job") as Job | null;
