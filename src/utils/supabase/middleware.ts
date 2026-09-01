@@ -3,9 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/signup", "/onboarding", "/auth/callback", "/forgot-password", "/docs"];
 
-// API prefixes reachable without a session (invite landing page metadata).
+// API prefixes reachable without a session:
+//   /api/invite/  invite landing page metadata, read before signing in
+//   /api/cron/    called by pg_cron, which has a shared secret and no session
+//
+// "Session-exempt" is not "unguarded": /api/cron/* does its own constant-time
+// CRON_SECRET check and 401s without it. It has to be listed here because this
+// gate runs first and would otherwise reject the scheduler before the route
+// could authenticate it.
+//
 // Everything else under /api fails closed with 401 when unauthenticated.
-const PUBLIC_API_PREFIXES = ["/api/invite/"];
+const PUBLIC_API_PREFIXES = ["/api/invite/", "/api/cron/"];
 
 /**
  * Refreshes Supabase session and enforces auth redirects.
