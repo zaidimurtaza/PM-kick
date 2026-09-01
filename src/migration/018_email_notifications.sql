@@ -64,11 +64,13 @@ CREATE TABLE IF NOT EXISTS email_digest_runs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  window TEXT NOT NULL CHECK (window IN ('daily', 'weekly')),
+  -- Named `cadence`, not `window`: WINDOW is a reserved SQL keyword and would
+  -- need quoting at every use site.
+  cadence TEXT NOT NULL CHECK (cadence IN ('daily', 'weekly')),
   -- The period this digest covered, as a date. One digest per period per user.
   period DATE NOT NULL,
   sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (organization_id, user_id, window, period)
+  UNIQUE (organization_id, user_id, cadence, period)
 );
 
 -- ---------------------------------------------------------------------------

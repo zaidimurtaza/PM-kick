@@ -265,25 +265,25 @@ export async function getOutboxStats(): Promise<Record<string, number>> {
  * digest for this period, which is what makes a re-run of the cron job safe.
  * @param {string} orgId - Organization id
  * @param {string} userId - Member id
- * @param {"daily"|"weekly"} window - Digest cadence
+ * @param {"daily"|"weekly"} cadence - Digest cadence
  * @param {string} period - Period key, as YYYY-MM-DD
  * @returns {Promise<boolean>} True when the caller owns this send
  */
-export async function claimDigestRun(orgId: string, userId: string, window: "daily" | "weekly", period: string): Promise<boolean> {
+export async function claimDigestRun(orgId: string, userId: string, cadence: "daily" | "weekly", period: string): Promise<boolean> {
   const row = await dbOne<{ id: string }>(
-    `INSERT INTO email_digest_runs (organization_id, user_id, window, period)
+    `INSERT INTO email_digest_runs (organization_id, user_id, cadence, period)
      VALUES ($1, $2, $3, $4)
-     ON CONFLICT (organization_id, user_id, window, period) DO NOTHING
+     ON CONFLICT (organization_id, user_id, cadence, period) DO NOTHING
      RETURNING id`,
-    [orgId, userId, window, period],
+    [orgId, userId, cadence, period],
   );
   return !!row;
 }
 
 /** Releases a reservation when the digest turned out to be empty or unsendable. */
-export async function releaseDigestRun(orgId: string, userId: string, window: "daily" | "weekly", period: string): Promise<void> {
+export async function releaseDigestRun(orgId: string, userId: string, cadence: "daily" | "weekly", period: string): Promise<void> {
   await dbQuery(
-    "DELETE FROM email_digest_runs WHERE organization_id = $1 AND user_id = $2 AND window = $3 AND period = $4",
-    [orgId, userId, window, period],
+    "DELETE FROM email_digest_runs WHERE organization_id = $1 AND user_id = $2 AND cadence = $3 AND period = $4",
+    [orgId, userId, cadence, period],
   );
 }
