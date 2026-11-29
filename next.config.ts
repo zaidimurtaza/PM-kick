@@ -5,11 +5,12 @@ import path from "path";
  * Content-Security-Policy: 'unsafe-inline'/'unsafe-eval' are required by
  * Next.js runtime scripts and Tailwind inline styles; the policy still blocks
  * external script/object/frame injection. connect-src allows the browser
- * Supabase auth client.
+ * Supabase auth client. va.vercel-scripts.com serves Vercel Analytics' debug
+ * script in development (production loads it same-origin from /_vercel/insights).
  */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

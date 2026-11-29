@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Figtree } from "next/font/google";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { UserProvider } from "@/components/user-context";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppChrome>{children}</AppChrome>
           </UserProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   );
