@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Ascii, Dither, TextField } from "./canvases";
 import { Showcase } from "./showcase";
+import { useUser } from "@/components/user-context";
 import { bars, eclipse, ecg, globe, heat, orbits, pulseRings, terrain } from "./engine";
 import s from "./home.module.css";
 
@@ -216,9 +217,11 @@ export function Homepage() {
 /* ── Pieces ──────────────────────────────────────────────────────── */
 
 function Nav() {
+  // The website is public, but a signed-in visitor gets a way back into the app.
+  const { user } = useUser();
   return (
     <header className={s.nav}>
-      <Link href="/home" aria-label="Pulse home" className={s.navHome}><Logo /></Link>
+      <Link href="/" aria-label="Pulse home" className={s.navHome}><Logo /></Link>
       <nav className={s.navLinks}>
         <a href="#agent">Agent</a>
         <a href="#product">Product</a>
@@ -226,8 +229,14 @@ function Nav() {
         <Link href="/docs/roles">Roles</Link>
       </nav>
       <div className={s.navRight}>
-        <Link href="/login" className={s.navLink}>Log in</Link>
-        <Link href="/signup" className={s.navCta}>Sign up</Link>
+        {user ? (
+          <Link href="/home" className={s.navCta}>Open app</Link>
+        ) : (
+          <>
+            <Link href="/login" className={s.navLink}>Log in</Link>
+            <Link href="/signup" className={s.navCta}>Sign up</Link>
+          </>
+        )}
       </div>
     </header>
   );

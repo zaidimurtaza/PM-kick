@@ -20,7 +20,7 @@ interface TeamRow { id: string; name: string; slug: string }
 // Issues/Resourcing are deliberately kept out of the primary nav to keep the
 // product as simple as possible — they remain reachable by direct URL.
 const GLOBAL_LINKS = [
-  { href: "/", label: "Agent", icon: Bot, key: "agent" },
+  { href: "/home", label: "Agent", icon: Bot, key: "agent" },
   { href: "/my-work", label: "My Work", icon: Inbox, key: "my-work" },
   { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "calendar" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "dashboard" },
@@ -109,7 +109,7 @@ export function Sidebar() {
                 href={link.href}
                 className={cn(
                   SIDEBAR_LINK,
-                  (link.href === "/" ? pathname === "/" : pathname.startsWith(link.href))
+                  pathname.startsWith(link.href)
                     ? SIDEBAR_LINK_ACTIVE
                     : SIDEBAR_LINK_IDLE,
                 )}

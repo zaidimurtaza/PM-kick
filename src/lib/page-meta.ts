@@ -232,7 +232,7 @@ export const NAV_ITEM_META: Record<string, { label: string; description: string 
 
 /** Maps any route (including detail pages) to the parent sidebar nav key */
 export function resolveNavKey(pathname: string): string | null {
-  if (pathname === "/") return "agent";
+  if (pathname === "/home") return "agent";
   if (pathname.startsWith("/dashboard")) return "dashboard";
   if (pathname.startsWith("/teams")) return "teams";
   if (pathname.startsWith("/files")) return "files";

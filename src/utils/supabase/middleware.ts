@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/home", "/login", "/signup", "/onboarding", "/auth/callback", "/forgot-password", "/docs"];
+// "/" is matched exactly (the public website); every other entry also covers
+// its sub-paths. The app starts at /home, which requires a session.
+const PUBLIC_PATHS = ["/login", "/signup", "/onboarding", "/auth/callback", "/forgot-password", "/docs"];
 
 // API prefixes reachable without a session:
 //   /api/invite/  invite landing page metadata, read before signing in
@@ -54,7 +56,8 @@ export async function updateSession(request: NextRequest) {
   }
   const user = userId ? { id: userId } : null;
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some(p => path === p || path.startsWith(`${p}/`))
+  const isPublic = path === "/"
+    || PUBLIC_PATHS.some(p => path === p || path.startsWith(`${p}/`))
     || path.startsWith("/invite/");
   const isApi = path.startsWith("/api/");
 
@@ -62,13 +65,6 @@ export async function updateSession(request: NextRequest) {
     // Default-deny: routes also re-check auth, but a forgotten check must
     // fail closed here instead of silently exposing the endpoint.
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  // Logged-out visitors at the root see the marketing homepage, not a login wall.
-  if (!user && path === "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/home";
-    return NextResponse.redirect(url);
   }
 
   if (!user && !isPublic && !isApi) {

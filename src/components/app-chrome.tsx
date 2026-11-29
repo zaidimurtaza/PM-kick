@@ -8,7 +8,8 @@ import { TopBar } from "./top-bar";
 import { OnboardingChecklist } from "./onboarding-checklist";
 import { LoadingState } from "./ui";
 
-const AUTH_PATHS = ["/home", "/login", "/signup", "/onboarding", "/set-password", "/forgot-password"];
+// "/" is the public website; it renders without the app shell.
+const AUTH_PATHS = ["/", "/login", "/signup", "/onboarding", "/set-password", "/forgot-password"];
 // `/docs/*` is public marketing/help content — render it standalone, no app shell.
 const AUTH_PREFIX = ["/invite/", "/docs"];
 

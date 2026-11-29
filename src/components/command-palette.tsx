@@ -18,7 +18,7 @@ interface SearchHit {
 // Kept in step with the lean sidebar: Files/Issues/Resourcing are intentionally
 // not surfaced here either. They remain reachable by direct URL.
 const QUICK_NAV = [
-  { label: "Agent", href: "/", keys: ["agent"] },
+  { label: "Agent", href: "/home", keys: ["agent"] },
   { label: "Portfolio", href: "/portfolio", keys: ["portfolio"] },
   { label: "Dashboard", href: "/dashboard", keys: ["dashboard"] },
   { label: "Sprint board", href: "/sprints", keys: ["sprints"] },
