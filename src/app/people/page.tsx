@@ -102,7 +102,9 @@ export default function PeoplePage() {
     setInviteMsg(
       inv.emailSent
         ? `Invitation emailed to ${inv.email}.`
-        : `Invitation created for ${inv.email}. Email isn't configured — copy the link below to share it.`,
+        : inv.emailSkipped
+          ? `Invitation created for ${inv.email}. Email isn't configured — copy the link below to share it.`
+          : `Invitation created for ${inv.email}, but the email failed${inv.emailError ? ` (${inv.emailError})` : ""}. Copy the link below to share it.`,
     );
     setEmail("");
     setTeamId("");

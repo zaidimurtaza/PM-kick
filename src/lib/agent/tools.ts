@@ -912,11 +912,14 @@ export function buildAgentTools(user: CurrentUser) {
           orgRole: orgRole === "org_admin" ? "org_admin" : "member",
           teamRoles, invitedBy: user.id,
         });
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+        // No request here: fall back to the production host Vercel provides.
+        const prodHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+        const baseUrl = (process.env.NEXT_PUBLIC_APP_URL
+          ?? (prodHost ? `https://${prodHost}` : "http://localhost:3000")).replace(/\/$/, "");
         const acceptPath = `/invite/${invitation.token}`;
         const emailResult = await sendInviteEmail({
-          email: invitation.email,
-          redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(acceptPath)}`,
+          email: invitation.email, baseUrl, acceptPath,
+          orgName: user.tenantName, inviterName: user.name,
         });
         return {
           invited: true, email: invitation.email,

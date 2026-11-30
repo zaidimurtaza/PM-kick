@@ -35,11 +35,11 @@ export async function POST(request: Request) {
   const invite = invitations.find(i => i.id === body.id && i.status === "pending");
   if (!invite) return NextResponse.json({ error: "Pending invitation not found" }, { status: 404 });
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const acceptPath = `/invite/${invite.token}`;
-  const redirectTo = `${baseUrl}/auth/callback?next=${encodeURIComponent(acceptPath)}`;
-
-  const result = await sendInviteEmail({ email: invite.email, redirectTo });
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
+  const result = await sendInviteEmail({
+    email: invite.email, baseUrl, acceptPath: `/invite/${invite.token}`,
+    orgName: user.tenantName, inviterName: user.name,
+  });
 
   if (result.skipped) {
     return NextResponse.json({ error: "Email is not configured on the server" }, { status: 400 });

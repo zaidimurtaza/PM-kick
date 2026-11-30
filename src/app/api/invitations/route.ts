@@ -64,16 +64,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid invitation payload" }, { status: 400 });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  // Links follow the site the admin is on unless an origin is pinned.
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
   const acceptPath = `/invite/${invitation.token}`;
   const inviteUrl = `${baseUrl}${acceptPath}`;
-  // Supabase verifies the emailed link, then redirects here; /auth/callback
-  // establishes the session and forwards to the accept page.
-  const redirectTo = `${baseUrl}/auth/callback?next=${encodeURIComponent(acceptPath)}`;
 
   // Best-effort email — a failure here must not fail the invitation, which is
   // already persisted and usable via the copyable link.
-  const emailResult = await sendInviteEmail({ email: invitation.email, redirectTo });
+  const emailResult = await sendInviteEmail({
+    email: invitation.email, baseUrl, acceptPath, orgName: user.tenantName, inviterName: user.name,
+  });
 
   return NextResponse.json({
     invitation: {
@@ -82,6 +82,7 @@ export async function POST(request: Request) {
       inviteUrl,
       emailSent: emailResult.sent,
       emailSkipped: emailResult.skipped ?? false,
+      emailError: emailResult.error,
     },
   }, { status: 201 });
 }
