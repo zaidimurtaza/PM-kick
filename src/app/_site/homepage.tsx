@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Ascii, Dither, TextField } from "./canvases";
 import { Showcase } from "./showcase";
 import { useUser } from "@/components/user-context";
+import { CopyButton, MCP_CLIENTS, useMcpUrl } from "@/components/mcp-connect";
 import { bars, eclipse, ecg, globe, heat, orbits, pulseRings, terrain } from "./engine";
 import s from "./home.module.css";
 
@@ -85,6 +86,12 @@ export function Homepage() {
       <section className={s.hero}>
         <TextField />
         <div className={s.heroInner}>
+          <a href="#mcp" className={s.announce}>
+            <span className={s.announceTag}>New</span>
+            <span className={s.announceLong}>Using AI? Connect Claude, ChatGPT or Cursor to Pulse</span>
+            <span className={s.announceShort}>Using AI? Connect it to Pulse</span>
+            <span aria-hidden="true">→</span>
+          </a>
           <p className={s.label}>[ Pulse ] Project workspace with an agent built in</p>
           <h1 className={s.heroTitle}>
             <span className={s.line}><span>Ship the plan.</span></span>
@@ -156,10 +163,37 @@ export function Homepage() {
           </div>
         </section>
 
+        {/* MCP: bring your own agent */}
+        <section id="mcp" className={`${s.row} ${s.split}`}>
+          <Corner />
+          <div className={s.cellPad} data-reveal>
+            <Label n="02" text="Bring your own AI" />
+            <h2 className={s.h2}>Already have an AI?<br /><span className={s.dimText}>Connect it to Pulse.</span></h2>
+            <p className={s.body}>
+              Pulse is an MCP server. Point Claude, ChatGPT, Cursor or any MCP client at it, sign in
+              once, and your AI can plan sprints, file tickets and update work, with exactly the
+              access your role has.
+            </p>
+            <dl className={s.specs}>
+              <div><dt>Clients</dt><dd>Claude, ChatGPT, Cursor, VS Code, any MCP client</dd></div>
+              <div><dt>Sign-in</dt><dd>OAuth. Approve in the browser, no API keys</dd></div>
+              <div><dt>Scope</dt><dd>Your role, checked on every call</dd></div>
+              <div><dt>Tools</dt><dd>40+: tasks, sprints, epics, issues, calendar</dd></div>
+            </dl>
+            <div className={`${s.ctas} ${s.ctasLeft}`}>
+              <Link href="/docs/mcp" className={s.btnSecondary}>Setup guide</Link>
+            </div>
+          </div>
+          <div className={`${s.visualCell} ${s.mcpVisual}`}>
+            <Dither shade={orbits} cell={3} className={s.fill} />
+            <McpPanel />
+          </div>
+        </section>
+
         {/* Bento */}
         <section id="product" className={s.row}>
           <div className={`${s.cellPad} ${s.headRow}`} data-reveal>
-            <Label n="02" text="The workspace" />
+            <Label n="03" text="The workspace" />
             <h2 className={s.h2}>Everything a project needs.<br /><span className={s.dimText}>Nothing it doesn&apos;t.</span></h2>
           </div>
         </section>
@@ -189,7 +223,7 @@ export function Homepage() {
         <section className={`${s.row} ${s.cta}`}>
           <Dither shade={eclipse} cell={3} className={s.fill} />
           <div className={s.ctaInner} data-reveal>
-            <Label n="03" text="Get started" />
+            <Label n="04" text="Get started" />
             <h2 className={s.ctaTitle}>Give your team<br />its pulse back.</h2>
             <div className={s.ctas}>
               <Link href="/signup" className={s.btnPrimary}>Create a workspace</Link>
@@ -205,6 +239,7 @@ export function Homepage() {
           <a href="#agent">Agent</a>
           <a href="#product">Product</a>
           <a href="#how">How it works</a>
+          <Link href="/docs/mcp">Connect your AI</Link>
           <Link href="/docs/roles">Roles</Link>
           <Link href="/login">Sign in</Link>
         </nav>
@@ -224,6 +259,7 @@ function Nav() {
       <Link href="/" aria-label="Pulse home" className={s.navHome}><Logo /></Link>
       <nav className={s.navLinks}>
         <a href="#agent">Agent</a>
+        <a href="#mcp">MCP</a>
         <a href="#product">Product</a>
         <a href="#how">How it works</a>
         <Link href="/docs/roles">Roles</Link>
@@ -288,6 +324,37 @@ function Feature({ title, text, shade, wide = false }: {
         <p>{text}</p>
       </div>
     </article>
+  );
+}
+
+/** Client tabs with the one-line setup for each, pointed at this deployment. */
+function McpPanel() {
+  const url = useMcpUrl();
+  const [active, setActive] = useState(MCP_CLIENTS[0]!.id);
+  const client = MCP_CLIENTS.find(c => c.id === active) ?? MCP_CLIENTS[0]!;
+  const snippet = client.snippet(url);
+  return (
+    <div className={s.mcpPanel} data-reveal>
+      <div className={s.mcpTabs} role="tablist" aria-label="MCP client">
+        {MCP_CLIENTS.map(c => (
+          <button
+            key={c.id}
+            type="button"
+            role="tab"
+            aria-selected={c.id === active}
+            className={s.mcpTab}
+            onClick={() => setActive(c.id)}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <pre className={s.mcpCode}><code>{snippet}</code></pre>
+      <div className={s.mcpFoot}>
+        <span>{client.where}</span>
+        <CopyButton text={snippet} className={s.mcpCopy} />
+      </div>
+    </div>
   );
 }
 

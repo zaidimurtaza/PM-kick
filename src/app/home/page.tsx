@@ -11,6 +11,7 @@ import { Composer, type Attachment } from "@/components/agent/composer";
 import { ConversationSidebar, type ConversationSummary } from "@/components/agent/conversation-sidebar";
 import type { Mention } from "@/components/agent/mention-picker";
 import { useRailCollapsed } from "@/components/agent/use-rail-state";
+import { ConnectAiBanner } from "@/components/agent/connect-ai-banner";
 import { canAccess } from "@/lib/rbac";
 import type { AgentModelInfo, AgentUIMessage } from "@/lib/agent/types";
 import type { Role } from "@/lib/types";
@@ -253,6 +254,8 @@ export default function AgentPage() {
             </span>
           )}
         </header>
+
+        <ConnectAiBanner />
 
         {noProvider && (
           <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">

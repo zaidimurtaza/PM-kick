@@ -822,6 +822,145 @@
 /* ── Responsive ─────────────────────────────────────────────────── */
 
 /* Corner crosses sit on the frame edge; with no side margin they'd spill off-screen. */
+/* ── Hero announcement ──────────────────────────────────────────── */
+
+.announce {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 28px;
+  padding: 5px 14px 5px 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 0.15s, color 0.15s;
+  animation: rise 1s var(--ease) both;
+}
+
+.announce:hover {
+  border-color: #555;
+  color: var(--fg);
+}
+
+.announceShort {
+  display: none;
+}
+
+.announceTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: #000;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── MCP section ────────────────────────────────────────────────── */
+
+.ctasLeft {
+  justify-content: flex-start;
+}
+
+.mcpVisual {
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+
+.mcpPanel {
+  position: relative;
+  width: min(520px, 100%);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+.mcpTabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.mcpTab {
+  flex: none;
+  padding: 11px 14px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.mcpTab:hover {
+  color: var(--muted);
+}
+
+.mcpTab[aria-selected="true"] {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+}
+
+.mcpCode {
+  margin: 0;
+  min-height: 132px;
+  padding: 18px 16px;
+  overflow-x: auto;
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.mcpCode code {
+  font-family: inherit;
+}
+
+.mcpFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mcpCopy {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: #000;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.mcpCopy:hover {
+  border-color: #555;
+}
+
 @media (max-width: 1240px) {
   .cross {
     display: none;
@@ -863,6 +1002,18 @@
 
   .termBody {
     font-size: 11px;
+  }
+
+  .announce {
+    font-size: 12px;
+  }
+
+  .announceLong {
+    display: none;
+  }
+
+  .announceShort {
+    display: inline;
   }
 }
 
