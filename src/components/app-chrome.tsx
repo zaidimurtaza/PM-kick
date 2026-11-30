@@ -9,7 +9,7 @@ import { OnboardingChecklist } from "./onboarding-checklist";
 import { LoadingState } from "./ui";
 
 // "/" is the public website; it renders without the app shell.
-const AUTH_PATHS = ["/", "/login", "/signup", "/onboarding", "/set-password", "/forgot-password"];
+const AUTH_PATHS = ["/", "/login", "/signup", "/onboarding", "/set-password", "/forgot-password", "/oauth/consent"];
 // `/docs/*` is public marketing/help content — render it standalone, no app shell.
 const AUTH_PREFIX = ["/invite/", "/docs"];
 

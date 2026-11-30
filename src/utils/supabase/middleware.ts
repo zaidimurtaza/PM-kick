@@ -14,8 +14,15 @@ const PUBLIC_PATHS = ["/login", "/signup", "/onboarding", "/auth/callback", "/fo
 // gate runs first and would otherwise reject the scheduler before the route
 // could authenticate it.
 //
+//   /api/mcp      external agents send an OAuth Bearer token, never a cookie;
+//                 the route verifies the token and answers 401 with the
+//                 WWW-Authenticate challenge MCP clients need to start OAuth
+//
 // Everything else under /api fails closed with 401 when unauthenticated.
-const PUBLIC_API_PREFIXES = ["/api/invite/", "/api/cron/"];
+const PUBLIC_API_PREFIXES = ["/api/invite/", "/api/cron/", "/api/mcp"];
+
+// OAuth discovery documents that agents fetch before they have any token.
+const PUBLIC_WELL_KNOWN = "/.well-known/oauth-protected-resource";
 
 /**
  * Refreshes Supabase session and enforces auth redirects.
@@ -58,7 +65,8 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isPublic = path === "/"
     || PUBLIC_PATHS.some(p => path === p || path.startsWith(`${p}/`))
-    || path.startsWith("/invite/");
+    || path.startsWith("/invite/")
+    || path === PUBLIC_WELL_KNOWN || path.startsWith(`${PUBLIC_WELL_KNOWN}/`);
   const isApi = path.startsWith("/api/");
 
   if (!user && isApi && !PUBLIC_API_PREFIXES.some(p => path.startsWith(p))) {
@@ -70,7 +78,14 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublic && !isApi) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("next", path);
+    // The OAuth consent page needs its ?authorization_id= back after login;
+    // every other page keeps the path-only `next` it always had.
+    if (path === "/oauth/consent") {
+      url.search = "";
+      url.searchParams.set("next", path + request.nextUrl.search);
+    } else {
+      url.searchParams.set("next", path);
+    }
     return NextResponse.redirect(url);
   }
 

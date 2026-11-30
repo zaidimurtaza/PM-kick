@@ -43,17 +43,33 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   const userId = claims?.claims?.sub as string | undefined;
   if (!userId) throw new AuthError();
 
+  const cookieStore = await cookies();
+  return loadUserContext(userId, cookieStore.get(ORG_COOKIE)?.value);
+}
+
+/**
+ * Builds the CurrentUser for an already-authenticated user id. Shared by the
+ * cookie session (getCurrentUser) and bearer-token callers such as /api/mcp,
+ * so both get the same org and role resolution.
+ * @param {string} userId - Verified Supabase user id
+ * @param {string} [preferredOrg] - Organization id or slug to act in
+ * @param {boolean} [strict] - Throw instead of falling back when preferredOrg is not one of the user's orgs
+ * @returns {Promise<CurrentUser>} User with org context and effective role
+ */
+export async function loadUserContext(userId: string, preferredOrg?: string, strict = false): Promise<CurrentUser> {
   // profile + memberships are independent — fetch in one round trip instead of two.
-  const [profile, memberships, cookieStore] = await Promise.all([
+  const [profile, memberships] = await Promise.all([
     getProfile(userId),
     getUserOrganizations(userId),
-    cookies(),
   ]);
   if (!profile) throw new AuthError("Profile not found");
   if (memberships.length === 0) throw new NeedsOnboardingError();
 
-  const cookieOrgId = cookieStore.get(ORG_COOKIE)?.value;
-  const active = memberships.find(m => m.id === cookieOrgId) ?? memberships[0]!;
+  const preferred = preferredOrg
+    ? memberships.find(m => m.id === preferredOrg || m.slug === preferredOrg)
+    : undefined;
+  if (strict && preferredOrg && !preferred) throw new AuthError("You are not a member of that workspace");
+  const active = preferred ?? memberships[0]!;
 
   const teamRoles = await getUserTeamRoles(userId, active.id);
   const orgRole = active.orgRole as OrgRole;
