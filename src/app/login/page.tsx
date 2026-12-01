@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { Button, Input, Label } from "@/components/ui";
+import { GoogleSignIn } from "@/components/google-sign-in";
 
 /** Human-readable message for a `?error=` returned by the auth callback. */
 const AUTH_ERRORS: Record<string, string> = {
@@ -79,6 +80,7 @@ function LoginForm() {
             {linkError}
           </p>
         )}
+        <GoogleSignIn />
         <form onSubmit={onSubmit} className="mt-6 space-y-4">
           <Label>
             <span className="mb-1 block text-xs font-medium text-muted-foreground">Email</span>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { Button, Input, Label } from "@/components/ui";
+import { GoogleSignIn } from "@/components/google-sign-in";
 
 type Step = "form" | "verify";
 
@@ -103,6 +104,7 @@ export default function SignupPage() {
             <p className="mt-2 text-sm text-muted-foreground">
               Step 1 of 2 — then you&apos;ll set up your organization.
             </p>
+            <GoogleSignIn label="Sign up with Google" />
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
               <Label>
                 <span className="mb-1 block text-xs font-medium text-muted-foreground">Full name</span>
